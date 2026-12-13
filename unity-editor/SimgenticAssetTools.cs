@@ -45,12 +45,45 @@ namespace Simgentic.EditorTools
             Debug.Log($"[Simgentic] MobileCity material now uses {urp.name} (texture {(tex ? tex.name : "none")}).");
         }
 
+        // Asset packs whose materials use the built-in Standard shader (pink under URP).
+        static readonly string[] StandardShaderPacks =
+        {
+            "Assets/MobileCity", "Assets/SimpleOfficeInteriors", "Assets/BizulkaProduction",
+        };
+
+        [MenuItem("Tools/Simgentic/Assets/Convert Standard Materials to URP", priority = 101)]
+        public static void ConvertStandardMaterials()
+        {
+            var simpleLit = Shader.Find("Universal Render Pipeline/Simple Lit");
+            if (simpleLit == null) { Debug.LogError("[Simgentic] URP Simple Lit shader not found."); return; }
+            int converted = 0, skipped = 0;
+            foreach (var guid in AssetDatabase.FindAssets("t:Material", StandardShaderPacks))
+            {
+                string path = AssetDatabase.GUIDToAssetPath(guid);
+                var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+                if (mat == null || mat.shader == null) continue;
+                string sh = mat.shader.name;
+                if (sh != "Standard" && sh != "Standard (Specular setup)") { skipped++; continue; }
+                var tex = mat.HasProperty("_MainTex") ? mat.GetTexture("_MainTex") : null;
+                var col = mat.HasProperty("_Color") ? mat.GetColor("_Color") : Color.white;
+                Undo.RecordObject(mat, "Convert material to URP");
+                mat.shader = simpleLit;
+                if (tex != null) mat.SetTexture("_BaseMap", tex);
+                mat.SetColor("_BaseColor", col);
+                EditorUtility.SetDirty(mat);
+                converted++;
+                Debug.Log($"[Simgentic] {path}: {sh} -> {simpleLit.name}");
+            }
+            AssetDatabase.SaveAssets();
+            Debug.Log($"[Simgentic] Converted {converted} Standard material(s) to URP Simple Lit; {skipped} already non-Standard.");
+        }
+
         [MenuItem("Tools/Simgentic/Assets/Export Prefab Previews", priority = 110)]
         public static void ExportPrefabPreviews()
         {
             string reqPath = Path.Combine(PreviewDir, "request.txt");
             if (!File.Exists(reqPath)) { Debug.LogError("[Simgentic] Missing " + reqPath); return; }
-            var index = new StringBuilder("file\tprefab\twidth_m\theight_m\tdepth_m\n");
+            var index = new StringBuilder("file\tprefab\twidth_m\theight_m\tdepth_m\tcenter_x\tcenter_y\tcenter_z\n");
             var pru = new PreviewRenderUtility();
             try
             {
@@ -76,6 +109,7 @@ namespace Simgentic.EditorTools
                         var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(path);
                         if (prefab == null) continue;
                         var go = pru.InstantiatePrefabInScene(prefab);
+                        var pivot = go.transform.position;
                         var rends = go.GetComponentsInChildren<Renderer>();
                         if (rends.Length == 0) { Object.DestroyImmediate(go); continue; }
                         var b = rends[0].bounds;
@@ -94,7 +128,7 @@ namespace Simgentic.EditorTools
                         File.WriteAllBytes(Path.Combine(PreviewDir, file), tex.EncodeToPNG());
                         Object.DestroyImmediate(tex);
                         Object.DestroyImmediate(go);
-                        index.Append($"{file}\t{path}\t{b.size.x:F1}\t{b.size.y:F1}\t{b.size.z:F1}\n");
+                        index.Append($"{file}\t{path}\t{b.size.x:F2}\t{b.size.y:F2}\t{b.size.z:F2}\t{b.center.x - pivot.x:F2}\t{b.center.y - pivot.y:F2}\t{b.center.z - pivot.z:F2}\n");
                         count++;
                     }
                 }

@@ -263,6 +263,36 @@ public class BridgeReceiver : MonoBehaviour
         Debug.Log($"[Bridge] dashboardVisible={mode == "on"}");
     }
 
+    // ---- Stage 1: Simgentic HQ ---------------------------------------------------------------
+
+    /// <summary>
+    /// The last city manifest from the host. Kept across scene loads, so a TowerFloors that wakes
+    /// up after the message (for example right after LoadScene) still receives it.
+    /// </summary>
+    public static string PendingCityManifest { get; private set; }
+
+    /// <summary>
+    /// Called from the host with the city manifest JSON (scripts/import-claude-export.mjs).
+    /// </summary>
+    public void SetCityManifest(string json)
+    {
+        PendingCityManifest = json;
+        var tower = FindFirstObjectByType<TowerFloors>();
+        if (tower != null) tower.ApplyManifestJson(json);
+        Debug.Log($"[Bridge] city manifest received ({json?.Length ?? 0} chars){(tower == null ? ", held until the tower loads" : "")}");
+    }
+
+    /// <summary>Called from the host to switch scenes, e.g. "Simgentic_HQ".</summary>
+    public void LoadScene(string sceneName)
+    {
+        if (!Application.CanStreamedLevelBeLoaded(sceneName))
+        {
+            Debug.LogWarning($"[Bridge] LoadScene: '{sceneName}' is not in the build.");
+            return;
+        }
+        UnityEngine.SceneManagement.SceneManager.LoadScene(sceneName);
+    }
+
     static AgentState ParseState(string s)
     {
         switch (s)

@@ -75,6 +75,13 @@ public class TowerFloors : MonoBehaviour
     int selected = -1;
     MaterialPropertyBlock mpb;
 
+    void Start()
+    {
+        // The host may have sent the manifest before this scene loaded.
+        if (Manifest == null && !string.IsNullOrEmpty(BridgeReceiver.PendingCityManifest))
+            ApplyManifestJson(BridgeReceiver.PendingCityManifest);
+    }
+
     public void ApplyManifestJson(string json)
     {
         CityManifest m;
@@ -105,6 +112,9 @@ public class TowerFloors : MonoBehaviour
         foreach (var f in Manifest.tower.floors) if (f.floor == floorNumber) return f;
         return null;
     }
+
+    /// <summary>Building-local height of the top of a floor.</summary>
+    public float FloorTopY(int floorNumber) => shaftBottom + floorNumber * FloorHeight;
 
     /// <summary>Floor number under a world-space point (for picking), or -1.</summary>
     public int FloorAt(Vector3 worldPoint)
