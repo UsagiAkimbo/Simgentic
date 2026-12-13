@@ -45,3 +45,6 @@ next-env.d.ts
 # OS cruft
 Thumbs.db
 desktop.ini
+
+# Private data imports (claude.ai export, Claude Code transcripts). Never commit.
+/.data/
