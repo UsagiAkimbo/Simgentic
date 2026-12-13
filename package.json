@@ -6,7 +6,10 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint"
+    "lint": "next lint",
+    "city:import": "node scripts/import-claude-export.mjs",
+    "city:classify": "node scripts/classify-agencies.mjs",
+    "city:plan": "node scripts/plan-agencies.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.20.0",

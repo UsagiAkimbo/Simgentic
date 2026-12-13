@@ -15,6 +15,10 @@
 //   3. Roster. Lead, researcher, reviewer and archivist come from the industry's roster; the two
 //      specialist desks go to the industry's specialists that best match the function profile.
 //
+// Claude results: .data/agency-classifications.json (from classify-agencies.mjs) supply the
+// industry, function profile and specialists when present; keywords are the fallback.
+// Precedence for the industry: owner pin > Claude > keywords.
+//
 // Overrides: .data/agency-overrides.json (private), e.g. { "CITF": "research-lab" }, keyed by
 // project name or project id, pins a project to an industry id from templates/industries.json.
 //
@@ -103,6 +107,8 @@ const fallback = industries.find((i) => i.fallback) ?? industries[industries.len
 const overridesPath = path.join(path.dirname(manifestPath), "agency-overrides.json");
 const overrides = fs.existsSync(overridesPath) ? JSON.parse(fs.readFileSync(overridesPath, "utf8")) : {};
 const industryById = new Map(industries.map((i) => [i.id, i]));
+const classPath = path.join(path.dirname(manifestPath), "agency-classifications.json");
+const classified = fs.existsSync(classPath) ? JSON.parse(fs.readFileSync(classPath, "utf8")) : {};
 const plans = [];
 for (const floor of manifest.tower.floors) {
   const p = projects.get(floor.projectId) ?? {};
@@ -123,15 +129,22 @@ for (const floor of manifest.tower.floors) {
     .sort((a, b) => b.s - a.s);
   const evidence = ranked[0].s;
   const pinned = industryById.get(overrides[floor.projectId] ?? overrides[floor.name]);
-  const chosen = pinned ?? (evidence >= 2 ? ranked[0].ind : fallback);
-  const confidence = pinned ? 1 : evidence >= 2 ? ranked[0].s / Math.max(1e-6, ranked[0].s + ranked[1].s) : 0;
+  const ai = classified[floor.projectId];
+  const aiIndustry = ai ? industryById.get(ai.industryId) : null;
+  const chosen = pinned ?? aiIndustry ?? (evidence >= 2 ? ranked[0].ind : fallback);
+  const confidence = pinned ? 1 : aiIndustry ? ai.confidence
+    : evidence >= 2 ? ranked[0].s / Math.max(1e-6, ranked[0].s + ranked[1].s) : 0;
+  const source = pinned ? "pin" : aiIndustry ? "claude" : "keywords";
 
   const r = chosen.roster;
   const seat = (slot, role, title) => {
     const tpl = roleById.get(role);
     return { slot, roleId: role, title: title ?? tpl.title, station: slots[slot].station, onet: tpl.onet ?? "" };
   };
-  const specialists = r.specialists
+  const aiSpecialists = (ai?.specialists ?? []).filter((id) => roleById.has(id));
+  const specialists = aiSpecialists.length
+    ? aiSpecialists.map((id) => ({ id, s: 1 }))
+    : r.specialists
     .map((id) => ({ id, s: Object.entries(roleById.get(id).functions).reduce((a, [k, w]) => a + w * (fn[k] ?? 0), 0) }))
     .sort((a, b) => b.s - a.s);
   const roster = [
@@ -143,7 +156,9 @@ for (const floor of manifest.tower.floors) {
     seat("archivist", r.archivist.role, r.archivist.title),
   ];
 
-  const topFunctions = Object.entries(fn)
+  const topFunctions = ai?.functions?.length
+    ? ai.functions.map((f) => ({ id: f.id, score: f.weight }))
+    : Object.entries(fn)
     .filter(([, s]) => s > 0)
     .sort((a, b) => b[1] - a[1])
     .slice(0, 5)
@@ -155,6 +170,8 @@ for (const floor of manifest.tower.floors) {
     project: floor.name,
     status: floor.active ? "staffed" : "pending",
     pinned: Boolean(pinned),
+    source,
+    rationale: ai?.rationale ?? "",
     firm: {
       name: chosen.namePattern.replace("{name}", cleanName(floor.name)),
       type: chosen.firmType,
@@ -184,7 +201,7 @@ console.log(`Agencies → ${outPath} (and firm + roster added to ${manifestPath}
 console.log(`${pad("Fl", 3)}${pad("Project", 24)}${pad("Firm type", 34)}${pad("IRS", 7)}${pad("Conf", 5)} Specialists`);
 for (const pl of plans) {
   const spec = pl.roster.filter((x) => x.slot.startsWith("specialist")).map((x) => x.title).join(", ");
-  console.log(`${pad(pl.floor, 3)}${pad(pl.project, 24)}${pad(pl.firm.type, 34)}${pad(pl.firm.irs.code, 7)}${pad(pl.pinned ? "pin" : pl.status === "pending" ? "--" : pl.confidence, 5)} ${spec}`);
+  console.log(`${pad(pl.floor, 3)}${pad(pl.project, 24)}${pad(pl.firm.type, 34)}${pad(pl.firm.irs.code, 7)}${pad(pl.source === "pin" ? "pin" : pl.status === "pending" ? "--" : pl.source === "claude" ? "AI" + Math.round(pl.confidence * 10) : pl.confidence, 5)} ${spec}`);
 }
 const byType = {};
 for (const pl of plans) byType[pl.firm.type] = (byType[pl.firm.type] ?? 0) + 1;
