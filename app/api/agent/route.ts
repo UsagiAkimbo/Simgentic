@@ -1,36 +1,18 @@
 import { NextRequest } from "next/server";
 import Anthropic from "@anthropic-ai/sdk";
-
-// The `web_search_20250305` server tool was added to the API in May 2025.
-// Older SDK versions may not have the type in their `Tool` union, so we
-// declare the shape explicitly and cast at the call site.
-type WebSearchTool = {
-  type: "web_search_20250305";
-  name: "web_search";
-  max_uses?: number;
-};
+import { DEFAULT_MODEL, resolveModel } from "@/lib/models";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-const DEFAULT_MODEL = "claude-sonnet-4-5";
-const MAX_TOKENS = 4096;
-
-// Sprint E: models the Unity ModelPanel can select. Keys must match
-// ModelIconToId in unity-bridge/UIOverlayController.cs and MODEL_LABELS in
-// app/page.tsx. `thinking` marks models that accept the extended-thinking
-// parameter — for the rest the flag is silently ignored.
-const ALLOWED_MODELS: Record<string, { thinking: boolean }> = {
-  "claude-3-opus-20240229": { thinking: false },
-  "claude-haiku-4-5": { thinking: true },
-  "claude-sonnet-4-5": { thinking: true },
-  "claude-opus-4-6": { thinking: true },
-  "claude-opus-4-7": { thinking: true },
-};
-
-const THINKING_BUDGET_TOKENS = 4096;
-const MAX_TOKENS_WITH_THINKING = 8192; // must exceed the thinking budget
+// Models come from lib/models.ts. Every current model uses adaptive thinking:
+// Claude decides whether and how much to think, and `effort` sets the depth.
+// The old `thinking: {type: "enabled", budget_tokens}` form is rejected (400)
+// by these models, so the overlay's thinking toggle now means "deep thinking":
+// on = effort "high", off = the model's own default effort.
+const MAX_TOKENS = 16000;
+const DEEP_THINKING_EFFORT = "high" as const;
 
 type SseFrame =
   | { type: "status"; label: string }
@@ -122,8 +104,8 @@ export async function POST(req: NextRequest) {
 
   let userMessage: string;
   let history: Turn[] = [];
-  let model = DEFAULT_MODEL;
-  let thinking = false;
+  let model: string = DEFAULT_MODEL;
+  let deepThinking = false;
   let attachments: Attachment[] = [];
   try {
     const body = (await req.json()) as {
@@ -143,10 +125,9 @@ export async function POST(req: NextRequest) {
 
     // Unknown model ids fall back to the default rather than erroring, so a
     // stale Unity build with an outdated ModelPanel can't brick the app.
-    if (typeof body.model === "string" && body.model in ALLOWED_MODELS) {
-      model = body.model;
-    }
-    thinking = body.thinking === true && ALLOWED_MODELS[model].thinking;
+    // Legacy card ids from the current ModelPanel resolve to current models.
+    model = resolveModel(body.model)?.id ?? DEFAULT_MODEL;
+    deepThinking = body.thinking === true;
     attachments = parseAttachments(body.attachments);
 
     if (Array.isArray(body.history)) {
@@ -195,7 +176,10 @@ export async function POST(req: NextRequest) {
       try {
         send({ type: "status", label: "Thinking..." });
 
-        const webSearchTool: WebSearchTool = {
+        // Basic web search. The newer versions (web_search_20260209+) add
+        // dynamic filtering, which runs code execution; linked billing can't
+        // bill code execution, so stay on the basic tool until that changes.
+        const webSearchTool: Anthropic.WebSearchTool20250305 = {
           type: "web_search_20250305",
           name: "web_search",
           max_uses: 5,
@@ -203,19 +187,7 @@ export async function POST(req: NextRequest) {
 
         // Attachments become content blocks ahead of the user's text: images
         // as base64 image blocks, text files as labeled text blocks.
-        const userContent:
-          | string
-          | Array<
-              | { type: "text"; text: string }
-              | {
-                  type: "image";
-                  source: {
-                    type: "base64";
-                    media_type: string;
-                    data: string;
-                  };
-                }
-            > =
+        const userContent: string | Anthropic.ContentBlockParam[] =
           attachments.length === 0
             ? userMessage
             : [
@@ -225,7 +197,7 @@ export async function POST(req: NextRequest) {
                         type: "image" as const,
                         source: {
                           type: "base64" as const,
-                          media_type: a.mediaType,
+                          media_type: a.mediaType as Anthropic.Base64ImageSource["media_type"],
                           data: a.dataBase64,
                         },
                       }
@@ -239,24 +211,13 @@ export async function POST(req: NextRequest) {
 
         const anthropicStream = client.messages.stream({
           model,
-          max_tokens: thinking ? MAX_TOKENS_WITH_THINKING : MAX_TOKENS,
-          ...(thinking
-            ? {
-                thinking: {
-                  type: "enabled" as const,
-                  budget_tokens: THINKING_BUDGET_TOKENS,
-                },
-              }
+          max_tokens: MAX_TOKENS,
+          thinking: { type: "adaptive" },
+          ...(deepThinking
+            ? { output_config: { effort: DEEP_THINKING_EFFORT } }
             : {}),
-          // Cast: older SDK type unions don't include web_search_20250305,
-          // but the API accepts it at runtime.
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          tools: [webSearchTool] as any,
-          messages: [
-            ...history,
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            { role: "user", content: userContent as any },
-          ],
+          tools: [webSearchTool],
+          messages: [...history, { role: "user", content: userContent }],
         });
 
         for await (const event of anthropicStream) {

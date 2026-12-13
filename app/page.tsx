@@ -11,6 +11,8 @@ import UnityCanvas, {
   UnityCanvasHandle,
   UnityUiEvent,
 } from "@/components/UnityCanvas";
+import { getDashboardData, type AgentState as DashAgentState } from "@/lib/dashboardData";
+import { DEFAULT_MODEL, modelLabel, resolveModel, uiIdFor } from "@/lib/models";
 
 // Mirrors the SseFrame union in app/api/agent/route.ts.
 type SseFrame =
@@ -38,17 +40,8 @@ type Attachment =
   | { kind: "image"; name: string; mediaType: string; dataBase64: string }
   | { kind: "text"; name: string; text: string };
 
-// Default model — must be a key of ALLOWED_MODELS in app/api/agent/route.ts.
-const DEFAULT_MODEL = "claude-sonnet-4-5";
-
-// Friendly names for the toast when a model is picked from the Unity panel.
-const MODEL_LABELS: Record<string, string> = {
-  "claude-3-opus-20240229": "Claude 3 Opus",
-  "claude-haiku-4-5": "Haiku 4.5",
-  "claude-sonnet-4-5": "Sonnet 4.5",
-  "claude-opus-4-6": "Opus 4.6",
-  "claude-opus-4-7": "Opus 4.7",
-};
+// Models (ids, labels, and how the ModelPanel's cards map to them) live in
+// lib/models.ts, shared with the route.
 
 // Attachment guardrails. Keep in sync with the route's own caps.
 const MAX_ATTACHMENTS = 10;
@@ -117,7 +110,36 @@ function sendUiState(
   unity?.sendMessage(
     "BridgeReceiver",
     "SetUiState",
-    JSON.stringify({ model, thinking: thinking ? "on" : "off" })
+    // Unity knows the ModelPanel card ids, so send the card for this model.
+    JSON.stringify({ model: uiIdFor(model), thinking: thinking ? "on" : "off" })
+  );
+}
+
+// Sprint F: push the Agent Monitor payload into the in-world dashboard. The
+// data is mock today (lib/dashboardData.ts) but the live session state is
+// folded in so the panel reacts to the current run immediately.
+function sendDashboard(
+  unity: UnityCanvasHandle | null,
+  inputs: {
+    currentState?: DashAgentState;
+    currentDetail?: string;
+    model?: string;
+    thinking?: boolean;
+    turns?: number;
+  }
+) {
+  unity?.sendMessage(
+    "BridgeReceiver",
+    "SetDashboardData",
+    JSON.stringify(getDashboardData(inputs))
+  );
+}
+
+function sendDashboardVisible(unity: UnityCanvasHandle | null, visible: boolean) {
+  unity?.sendMessage(
+    "BridgeReceiver",
+    "SetDashboardVisible",
+    visible ? "on" : "off"
   );
 }
 
@@ -171,11 +193,16 @@ export default function HomePage() {
   const [history, setHistory] = useState<Turn[]>([]);
 
   // Sprint E: state driven by the Unity overlay UI.
-  const [model, setModel] = useState(DEFAULT_MODEL);
+  const [model, setModel] = useState<string>(DEFAULT_MODEL);
   const [thinking, setThinking] = useState(false);
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [toast, setToast] = useState<string | null>(null);
   const cameraModeRef = useRef<CameraMode>("default");
+
+  // Sprint F: in-world Agent Monitor dashboard state.
+  const dashboardOpenRef = useRef(false);
+  const liveStateRef = useRef<DashAgentState>("idle");
+  const liveDetailRef = useRef("");
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const folderInputRef = useRef<HTMLInputElement | null>(null);
@@ -195,6 +222,20 @@ export default function HomePage() {
   useEffect(() => {
     if (unityReady) sendUiState(unity.current, model, thinking);
   }, [unityReady, model, thinking]);
+
+  // Sprint F: seed the dashboard with data once Unity is live, so opening the
+  // panel later shows content immediately (it stays hidden until toggled).
+  useEffect(() => {
+    if (unityReady) {
+      sendDashboard(unity.current, {
+        currentState: liveStateRef.current,
+        currentDetail: liveDetailRef.current,
+        model,
+        thinking,
+        turns: history.length,
+      });
+    }
+  }, [unityReady, model, thinking, history.length]);
 
   // Auto-scroll the answer panel as text streams in.
   useEffect(() => {
@@ -219,11 +260,27 @@ export default function HomePage() {
       const controller = new AbortController();
       abortRef.current = controller;
 
+      // Refresh the dashboard only when it's actually on screen, so we don't
+      // spend a SendMessage per frame for a hidden panel.
+      const refreshDashboardIfOpen = () => {
+        if (!dashboardOpenRef.current) return;
+        sendDashboard(unity.current, {
+          currentState: liveStateRef.current,
+          currentDetail: liveDetailRef.current,
+          model,
+          thinking,
+          turns: history.length,
+        });
+      };
+
       const applyFrame = (frame: SseFrame) => {
         switch (frame.type) {
           case "status": {
             const { state, detail } = frameToUnityState(frame.label);
+            liveStateRef.current = state;
+            liveDetailRef.current = detail;
             sendUnity(unity.current, state, detail);
+            refreshDashboardIfOpen();
             break;
           }
           case "text":
@@ -232,11 +289,16 @@ export default function HomePage() {
             break;
           case "done":
             didFinish = true;
+            liveStateRef.current = "done";
             sendUnity(unity.current, "done");
+            refreshDashboardIfOpen();
             break;
           case "error":
             setErrorMsg(frame.message);
+            liveStateRef.current = "error";
+            liveDetailRef.current = frame.message;
             sendUnity(unity.current, "error", frame.message);
+            refreshDashboardIfOpen();
             break;
         }
       };
@@ -382,13 +444,16 @@ export default function HomePage() {
     (event: UnityUiEvent) => {
       const value = event.value ?? "";
       switch (event.action) {
-        case "model.select":
-          setModel(value);
-          showToast(`Model: ${MODEL_LABELS[value] ?? value}`);
+        case "model.select": {
+          // The panel sends a card id; store the current model it stands for.
+          const picked = resolveModel(value)?.id ?? DEFAULT_MODEL;
+          setModel(picked);
+          showToast(`Model: ${modelLabel(picked)}`);
           break;
+        }
         case "thinking.toggle":
           setThinking(value === "on");
-          showToast(value === "on" ? "Adaptive thinking on" : "Adaptive thinking off");
+          showToast(value === "on" ? "Deep thinking on" : "Deep thinking off (model default)");
           break;
         case "add.file":
           fileInputRef.current?.click();
@@ -412,6 +477,25 @@ export default function HomePage() {
         case "panel.toggle":
           // Unity handles panel visibility itself; nothing to do host-side.
           break;
+        case "env.progress": {
+          // Sprint F: the EnviromentPanel "Progress" icon opens/closes the
+          // in-world Agent Monitor dashboard. Push fresh data on open so it
+          // reflects the current session.
+          const open = !dashboardOpenRef.current;
+          dashboardOpenRef.current = open;
+          if (open) {
+            sendDashboard(unity.current, {
+              currentState: liveStateRef.current,
+              currentDetail: liveDetailRef.current,
+              model,
+              thinking,
+              turns: history.length,
+            });
+          }
+          sendDashboardVisible(unity.current, open);
+          showToast(open ? "Agent Monitor" : "Dashboard closed");
+          break;
+        }
         default:
           // Everything else (connectors, skills, plugins, EnviromentPanel
           // features) is groundwork for upcoming sprints — the event plumbing
@@ -420,7 +504,7 @@ export default function HomePage() {
           break;
       }
     },
-    [onNewConversation, showToast]
+    [onNewConversation, showToast, model, thinking, history.length]
   );
 
   return (

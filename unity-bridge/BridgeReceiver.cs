@@ -56,6 +56,10 @@ public class BridgeReceiver : MonoBehaviour
     [Tooltip("Wire the OverlayCanvas's UIOverlayController here. SetUiState() forwards to it. Optional — auto-found at Awake if unset.")]
     [SerializeField] UIOverlayController overlayController;
 
+    [Header("Sprint F: Agent Monitor dashboard")]
+    [Tooltip("Wire the DashboardPanel's DashboardController here. SetDashboardData()/SetDashboardVisible() forward to it. Optional — auto-found at Awake if unset (searches inactive objects too).")]
+    [SerializeField] DashboardController dashboardController;
+
     public AgentState CurrentState { get; private set; } = AgentState.Idle;
     public string CurrentDetail { get; private set; } = string.Empty;
 
@@ -81,6 +85,12 @@ public class BridgeReceiver : MonoBehaviour
         if (overlayController == null)
         {
             overlayController = FindObjectOfType<UIOverlayController>();
+        }
+
+        if (dashboardController == null)
+        {
+            // includeInactive: the DashboardPanel typically starts hidden.
+            dashboardController = FindObjectOfType<DashboardController>(true);
         }
     }
 
@@ -206,6 +216,51 @@ public class BridgeReceiver : MonoBehaviour
 
         overlayController.ApplyUiState(msg);
         Debug.Log($"[Bridge] uiState model={msg?.model} thinking={msg?.thinking}");
+    }
+
+    /// <summary>
+    /// Called from the host. Arg is a JSON string of
+    /// DashboardController.DashboardData shape — agent rows, health, sprints,
+    /// stat tiles, and a session series. Re-render is idempotent, so the host
+    /// can push fresh data on any interval (mock now, real later).
+    /// </summary>
+    public void SetDashboardData(string json)
+    {
+        if (dashboardController == null)
+        {
+            Debug.LogWarning("[Bridge] SetDashboardData called but no DashboardController is wired.");
+            return;
+        }
+
+        DashboardController.DashboardData data;
+        try
+        {
+            data = JsonUtility.FromJson<DashboardController.DashboardData>(json);
+        }
+        catch (Exception e)
+        {
+            Debug.LogError($"[Bridge] SetDashboardData invalid JSON: {e.Message} raw={json}");
+            return;
+        }
+
+        dashboardController.ApplyData(data);
+        Debug.Log($"[Bridge] dashboard data applied (agents={data?.agents?.Length ?? 0})");
+    }
+
+    /// <summary>
+    /// Called from the host. Arg is a plain string: "on" shows the dashboard,
+    /// anything else hides it.
+    /// </summary>
+    public void SetDashboardVisible(string mode)
+    {
+        if (dashboardController == null)
+        {
+            Debug.LogWarning("[Bridge] SetDashboardVisible called but no DashboardController is wired.");
+            return;
+        }
+
+        dashboardController.SetVisible(mode == "on");
+        Debug.Log($"[Bridge] dashboardVisible={mode == "on"}");
     }
 
     static AgentState ParseState(string s)
