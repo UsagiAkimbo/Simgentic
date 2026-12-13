@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import UnityCanvas, { UnityCanvasHandle, UnityUiEvent } from "@/components/UnityCanvas";
+import MemberPicker, { PublicMember } from "@/components/MemberPicker";
+import AgentPanel, { AgentMode } from "@/components/AgentPanel";
 
 // Stage 1: Simgentic HQ. Boots the same Unity build as the home page, switches it to the HQ
 // scene and hands it the city manifest (from /api/city). Unity announces "ready" once per
@@ -13,6 +15,11 @@ import UnityCanvas, { UnityCanvasHandle, UnityUiEvent } from "@/components/Unity
 //   chat.open     <chat id>        → a link to the conversation on claude.ai
 //   city.refresh                   → re-fetch /api/city and push it to Unity
 //   nav.classic                    → back to the agent room (/)
+//   agent.call | agent.talk | agent.messages | agent.contacts  <agent kind>
+//                                  → the agent panel (components/AgentPanel.tsx)
+//
+// Household members (lib/household.ts): "Who's playing?" picks one; Unity gets it (SetMember) on
+// every scene load, so each member's rooms and agents stay their own.
 const HQ_SCENE = "Simgentic_HQ";
 const AUTONOMY_KEY = "simgentic.autonomy";
 const CHAT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -25,6 +32,29 @@ export default function HQPage() {
   const [status, setStatus] = useState("Loading the city...");
   const [error, setError] = useState<string | null>(null);
   const [chatLink, setChatLink] = useState<string | null>(null);
+  const [members, setMembers] = useState<PublicMember[]>([]);
+  const [member, setMember] = useState<PublicMember | null>(null);
+  const [picking, setPicking] = useState(false);
+  const [panel, setPanel] = useState<{ kind: string; mode: AgentMode } | null>(null);
+  const memberRef = useRef<PublicMember | null>(null);
+
+  const pushMember = useCallback(() => {
+    const m = memberRef.current;
+    if (m && readyCount.current > 0) {
+      unity.current?.sendMessage("BridgeReceiver", "SetMember", JSON.stringify({ id: m.id, name: m.name }));
+    }
+  }, []);
+
+  useEffect(() => {
+    fetch("/api/household", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((j) => {
+        setMembers(j.members ?? []);
+        if (j.current) { setMember(j.current); memberRef.current = j.current; }
+        else setPicking(true);
+      })
+      .catch(() => setPicking(true));
+  }, []);
 
   const pushManifest = useCallback(() => {
     if (manifest.current && readyCount.current > 0) {
@@ -51,6 +81,7 @@ export default function HQPage() {
 
   const onReady = useCallback(() => {
     readyCount.current += 1;
+    pushMember(); // before any scene that keys storage by member
     pushManifest(); // held by BridgeReceiver until the tower exists
     if (readyCount.current === 1) {
       unity.current?.sendMessage("BridgeReceiver", "LoadScene", HQ_SCENE);
@@ -62,7 +93,7 @@ export default function HQPage() {
         unity.current?.sendMessage("BridgeReceiver", "SetAutonomy", saved);
       }
     }
-  }, [pushManifest]);
+  }, [pushManifest, pushMember]);
 
   const onUiEvent = useCallback(
     (e: UnityUiEvent) => {
@@ -84,6 +115,12 @@ export default function HQPage() {
         case "nav.classic":
           router.push("/");
           break;
+        case "agent.call":
+        case "agent.talk":
+        case "agent.messages":
+        case "agent.contacts":
+          if (e.value) setPanel({ kind: e.value, mode: e.action.slice("agent.".length) as AgentMode });
+          break;
       }
     },
     [loadCity, router],
@@ -104,6 +141,33 @@ export default function HQPage() {
         <div className="pointer-events-none absolute left-3 top-3 max-w-[90vw] rounded-md bg-slate-900/80 px-3 py-2 text-xs">
           {error ? <span className="text-red-300">{error}</span> : <span className="text-slate-300">{status}</span>}
         </div>
+      )}
+      {member && !picking && (
+        <button
+          type="button"
+          onClick={() => setPicking(true)}
+          className="absolute left-1/2 top-2 z-10 -translate-x-1/2 rounded-full bg-slate-900/80 px-3 py-1 text-xs text-slate-200 ring-1 ring-white/10 hover:bg-slate-800"
+          title="Switch household member"
+        >
+          Playing as <b>{member.name}</b>
+        </button>
+      )}
+      {panel && <AgentPanel kind={panel.kind} mode={panel.mode} onClose={() => setPanel(null)} />}
+      {picking && (
+        <MemberPicker
+          members={members}
+          current={member}
+          onClose={() => setPicking(false)}
+          onChosen={(m) => {
+            const switched = memberRef.current && memberRef.current.id !== m.id;
+            setMember(m);
+            memberRef.current = m;
+            setPicking(false);
+            // A different person: reload so every scene starts from their own data.
+            if (switched) window.location.reload();
+            else pushMember();
+          }}
+        />
       )}
       {chatLink && (
         <div className="absolute bottom-6 left-1/2 flex -translate-x-1/2 items-center gap-3 rounded-full bg-slate-900/95 px-4 py-2 text-sm text-slate-100 shadow-lg ring-1 ring-white/10">

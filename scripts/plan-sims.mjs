@@ -25,6 +25,7 @@ const { venues } = T("venues.json");
 const { traits } = T("traits.json");
 const needs = T("needs.json");
 const { skills } = T("skills.json");
+const { agents: agentKinds } = T("agents.json");
 
 const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
 const castPath = path.join(path.dirname(manifestPath), "coworker-classifications.json");
@@ -132,6 +133,8 @@ manifest.catalog = {
   venues: venues.map((v) => ({ id: v.id, name: v.name, kind: v.kind, color: v.color, description: v.description, regulars: regulars(v.id) })),
   skills: skills.map((k) => ({ id: k.id, label: k.label, kind: k.kind ?? "skill" })),
   trustRungs: needs.trustRungs,
+  // Single-function agents for the Rooms district. Charters (system prompts) stay on the server.
+  agentKinds: agentKinds.map(({ id, title, tagline, color, skills: sk, objects, actions }) => ({ id, title, tagline, color, skills: sk, objects, actions })),
 };
 
 fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2));

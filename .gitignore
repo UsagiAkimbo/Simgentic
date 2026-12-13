@@ -48,3 +48,7 @@ desktop.ini
 
 # Private data imports (claude.ai export, Claude Code transcripts). Never commit.
 /.data/
+
+# Patched copies of the Room Building Starter Kit (Asset Store license: no public redistribution).
+# Kept locally so the patches can be re-applied after a kit re-import; see docs/ROOM_KIT_PORT.md.
+/unity-kit/

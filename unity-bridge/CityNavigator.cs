@@ -55,6 +55,9 @@ public class CityNavigator : MonoBehaviour
     [SerializeField] float fadeSeconds = 0.35f;
 
     public enum Mode { City, Floor, Commerce }
+
+    /// <summary>Set before loading the HQ scene to open on the Commerce district (map from another scene).</summary>
+    public static bool StartInCommerce;
     public Mode Current { get; private set; } = Mode.City;
     public int SelectedFloor { get; private set; } = -1;
 
@@ -97,6 +100,14 @@ public class CityNavigator : MonoBehaviour
     }
 
     void OnDestroy() { if (tower != null) tower.FloorSelected -= OnFloorSelected; }
+
+    System.Collections.IEnumerator Start()
+    {
+        if (!StartInCommerce) yield break;
+        StartInCommerce = false;
+        yield return null; // let the manifest and the district settle first
+        GoToCommerce();
+    }
 
     static SimsHud Hud => SimsHud.Instance;
 

@@ -515,6 +515,42 @@
       "origin": "added for White Noise from Claude's suggestions, 2026-12-13"
     },
     {
+      "id": "hr-consultancy",
+      "firmType": "Human Resources Consulting Firm",
+      "irs": {
+        "code": "541600",
+        "label": "Management, scientific, and technical consulting (human resources consulting)"
+      },
+      "namePattern": "{name} HR Partners",
+      "signals": {
+        "human-resources": 3,
+        "business-ops": 1
+      },
+      "roster": {
+        "lead": {
+          "role": "engagement-lead",
+          "title": "HR Director"
+        },
+        "researcher": {
+          "role": "research-analyst",
+          "title": "Employment Law Researcher"
+        },
+        "specialists": [
+          "hr-generalist",
+          "talent-recruiter",
+          "benefits-specialist"
+        ],
+        "reviewer": {
+          "role": "quality-reviewer",
+          "title": "Compliance Reviewer"
+        },
+        "archivist": {
+          "role": "archivist",
+          "title": "HR Records Manager"
+        }
+      }
+    },
+    {
       "id": "management-consulting",
       "firmType": "Management Consulting Firm",
       "irs": {

@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+using UnityEngine.SceneManagement;
 
 /// <summary>
 /// Simgentic's Sims 4-style HUD, translated to our data. Pure layout under the HQ canvas, built by
@@ -152,8 +153,9 @@ public class SimsHud : MonoBehaviour
         mapPanel = Find("MapPanel");
         if (mapPanel != null)
         {
-            Btn(mapPanel, "Dist_HQ")?.onClick.AddListener(() => { SetMode("live"); navigator?.GoToTower(); });
-            Btn(mapPanel, "Dist_Commerce")?.onClick.AddListener(() => { SetMode("live"); navigator?.GoToCommerce(); });
+            Btn(mapPanel, "Dist_HQ")?.onClick.AddListener(() => { SetMode("live"); if (navigator != null) navigator.GoToTower(); else LoadScene(HQScene, false); });
+            Btn(mapPanel, "Dist_Commerce")?.onClick.AddListener(() => { SetMode("live"); if (navigator != null) navigator.GoToCommerce(); else LoadScene(HQScene, true); });
+            Btn(mapPanel, "Dist_Rooms")?.onClick.AddListener(() => { SetMode("live"); if (SceneManager.GetActiveScene().name != RoomsScene) LoadScene(RoomsScene, false); });
             Btn(mapPanel, "Dist_Construction")?.onClick.AddListener(() =>
                 Notify("Construction site", "Claude Code's construction site is the next district we build. Your coding sessions will be the crews.", Okay));
             Btn(mapPanel, "CloseButton")?.onClick.AddListener(() => SetMode("live"));
@@ -195,11 +197,32 @@ public class SimsHud : MonoBehaviour
     void Start()
     {
         if (household != null && portraits.Count == 0) household.SetActive(false);
+        if (navigator == null) AdoptStandaloneScene();
         OnSpeed(SimAgent.Speed);
         HighlightMode();
         RenderFunds();
         if (tower != null && tower.Manifest != null) OnManifest(tower.Manifest);
         AdaptScaler(true);
+    }
+
+    // Scenes without the city (the Rooms district): the HQ-only panels go away and the lot chip
+    // says where you are, with its back button returning to the city.
+    void AdoptStandaloneScene()
+    {
+        foreach (var name in new[] { "FloorCard", "ObjectPanel" })
+        {
+            var t = root.Find(name);
+            if (t != null) t.gameObject.SetActive(false);
+        }
+        var lot = root.Find("FloorHud");
+        if (lot == null) return;
+        lot.gameObject.SetActive(true);
+        var title = lot.Find("Title")?.GetComponent<TMP_Text>();
+        var meta = lot.Find("Meta")?.GetComponent<TMP_Text>();
+        if (title != null) title.text = "Your rooms";
+        if (meta != null) meta.text = $"{Household.MemberName} · single agents";
+        var back = lot.Find("BackButton")?.GetComponent<Button>();
+        if (back != null) back.onClick.AddListener(() => LoadScene(HQScene, false));
     }
 
     void OnDestroy()
@@ -406,6 +429,11 @@ public class SimsHud : MonoBehaviour
     public void SetMode(string id)
     {
         ClosePie();
+        if (id == "build" && AgentRoomsDirector.Instance != null)
+        {
+            AgentRoomsDirector.Instance.OpenBuildMenu(); // the kit's room list and blueprint tools
+            return;
+        }
         if (id == "build")
         {
             Notify("Build mode", "Build mode opens with the construction site: Claude Code sessions will build here. Coming next.", Okay);
@@ -455,20 +483,41 @@ public class SimsHud : MonoBehaviour
 
     // ---- Pie menu -------------------------------------------------------------------------------------
 
+    public const string HQScene = "Simgentic_HQ";
+    public const string RoomsScene = "Simgentic_Rooms";
+
+    static void LoadScene(string scene, bool commerce)
+    {
+        if (!Application.CanStreamedLevelBeLoaded(scene)) { Debug.LogWarning($"[Hud] Scene {scene} is not in the build."); return; }
+        SimSelection.Clear();
+        CityNavigator.StartInCommerce = commerce;
+        SceneManager.LoadScene(scene);
+    }
+
     public void OpenPie(Vector2 screen, SimAgent sim)
     {
-        if (pieMenu == null || sim == null || sim.Profile == null) return;
+        if (sim == null || sim.Profile == null) return;
+        var acts = sim.kind == SimAgent.Kind.Coworker ? CoworkerActions(sim)
+                 : !string.IsNullOrEmpty(sim.Profile.agentKind) ? RoomAgentActions(sim)
+                 : AgentActions(sim);
+        OpenMenu(screen, sim.Profile.name, acts);
+    }
+
+    /// <summary>The interaction pie with any set of options (agents, coworkers, rooms).</summary>
+    public void OpenMenu(Vector2 screen, string head, List<(string label, Action run)> acts)
+    {
+        if (pieMenu == null || acts == null || acts.Count == 0) return;
         foreach (var o in options) if (o != null) Destroy(o);
         options.Clear();
         pieMenu.SetActive(true);
+        pieMenu.transform.SetAsLastSibling();
         RectTransformUtility.ScreenPointToLocalPointInRectangle(root, screen, null, out var local);
         var half = root.rect.size * 0.5f;
         local.x = Mathf.Clamp(local.x, -half.x + 420f, half.x - 420f);
         local.y = Mathf.Clamp(local.y, -half.y + 260f, half.y - 280f);
         pieCenter.anchoredPosition = local;
-        if (pieHead != null) pieHead.text = sim.Profile.name;
+        if (pieHead != null) pieHead.text = head;
 
-        var acts = sim.kind == SimAgent.Kind.Coworker ? CoworkerActions(sim) : AgentActions(sim);
         float radius = 215f;
         for (int i = 0; i < acts.Count; i++)
         {
@@ -500,6 +549,37 @@ public class SimsHud : MonoBehaviour
             ("Request review", () => navigator?.OpenObject("meeting-room", null)),
             ("Promote…", () => Notify("Trust ladder", $"{p.name} is on the first rung. Promotions are earned by work that passes review, one rung at a time.", Okay)),
         };
+    }
+
+    // Single-function agents living in a room (Rooms district).
+    List<(string label, Action run)> RoomAgentActions(SimAgent sim)
+    {
+        var p = sim.Profile;
+        var list = new List<(string, Action)>();
+        foreach (var a in p.actions)
+        {
+            switch (a)
+            {
+                case "practice-call": list.Add(("Practice a call", () => OpenPhone(Household.MemberName))); break;
+                case "messages": list.Add(("Messages", () => HostBridge.Send("agent.messages", p.agentKind))); break;
+                case "contacts": list.Add(("Contacts", () => HostBridge.Send("agent.contacts", p.agentKind))); break;
+                case "talk": list.Add(($"Talk to the {p.name.ToLowerInvariant()}", () => { sim.Play("Talking"); HostBridge.Send("agent.talk", p.agentKind); })); break;
+            }
+        }
+        list.Add(("How's it going?", () => { sim.Play("Talking"); Notify(p.name, $"\"I'm feeling {p.mood.ToLowerInvariant()}. {p.moodReason}\"", p.moodColor); }));
+        list.Add(("Move out", () =>
+        {
+            var dir = AgentRoomsDirector.Instance;
+            if (dir != null && dir.TryRoomOf(sim, out var room)) { dir.MoveOut(room); Notify($"{p.name} moved out", "The room is free again. Tap it to choose someone new.", Okay); }
+        }));
+        return list;
+    }
+
+    /// <summary>The Secretary's phone: the host opens a practice call (no phone line yet).</summary>
+    public void OpenPhone(string owner)
+    {
+        HostBridge.Send("agent.call", "secretary");
+        Notify("Practice call", $"Pretend to call {owner}. The Secretary answers; you play the caller.", TabOn);
     }
 
     List<(string label, Action run)> CoworkerActions(SimAgent sim)

@@ -503,6 +503,51 @@
         "draft-docs"
       ],
       "origin": "suggested for WoW AddOns"
+    },
+    {
+      "id": "hr-generalist",
+      "slot": "specialist",
+      "title": "HR Generalist",
+      "onet": "13-1071.00",
+      "functions": {
+        "human-resources": 3,
+        "business-ops": 1
+      },
+      "skills": [
+        "draft-docs",
+        "plan-and-scope"
+      ],
+      "origin": "Added 2026-12-13 for the HR Agency (tested by an HR veteran)."
+    },
+    {
+      "id": "talent-recruiter",
+      "slot": "specialist",
+      "title": "Talent Acquisition Specialist",
+      "onet": "13-1071.00",
+      "functions": {
+        "human-resources": 3,
+        "marketing": 1
+      },
+      "skills": [
+        "draft-docs",
+        "web-research"
+      ],
+      "origin": "Added 2026-12-13 for the HR Agency."
+    },
+    {
+      "id": "benefits-specialist",
+      "slot": "specialist",
+      "title": "Compensation & Benefits Specialist",
+      "onet": "13-1141.00",
+      "functions": {
+        "human-resources": 3,
+        "business-ops": 2
+      },
+      "skills": [
+        "draft-docs",
+        "read-sources"
+      ],
+      "origin": "Added 2026-12-13 for the HR Agency."
     }
   ]
 }

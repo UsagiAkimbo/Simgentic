@@ -78,7 +78,9 @@ public class TowerFloors : MonoBehaviour
         public int daysSince; public Need[] needs; public float friendship; public string mood; public string moodColor; public string moodReason;
     }
     [Serializable] public class Household { public string name; public float budgetUsd; public float spentUsd; public bool linked; public string autonomy; }
-    [Serializable] public class Catalog { public TraitDef[] traits; public VenueDef[] venues; public SkillDef[] skills; public string[] trustRungs; }
+    [Serializable] public class Catalog { public TraitDef[] traits; public VenueDef[] venues; public SkillDef[] skills; public string[] trustRungs; public AgentKindDef[] agentKinds; }
+    /// <summary>A single-function agent that lives in one room (templates/agents.json; the charter stays on the server).</summary>
+    [Serializable] public class AgentKindDef { public string id; public string title; public string tagline; public string color; public string[] skills; public string[] objects; public string[] actions; }
     [Serializable] public class TraitDef { public string id; public string label; public string icon; public float roam; public float social; public float pace; public string[] idle; }
     [Serializable] public class VenueDef { public string id; public string name; public string kind; public string color; public string description; public int regulars; }
     [Serializable] public class SkillDef { public string id; public string label; public string kind; }

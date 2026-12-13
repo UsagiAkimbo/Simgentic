@@ -414,6 +414,34 @@
         "student",
         "curriculum"
       ]
+    },
+    {
+      "id": "human-resources",
+      "label": "Human resources",
+      "keywords": [
+        "hr",
+        "human resources",
+        "hiring",
+        "recruiting",
+        "recruiter",
+        "onboarding",
+        "offboarding",
+        "payroll",
+        "benefits",
+        "employee",
+        "employees",
+        "handbook",
+        "performance review",
+        "termination",
+        "fmla",
+        "pto",
+        "compensation",
+        "interview",
+        "job description",
+        "workplace",
+        "eeoc",
+        "workers comp"
+      ]
     }
   ]
 }

@@ -32,6 +32,11 @@ public class SimProfile
     public int floor;
     public string slot;
 
+    // Room agents (single-function agents in the Rooms district)
+    public string agentKind;
+    public string roomId;
+    public string[] actions = new string[0];
+
     public static Color ParseColor(string hex, Color fallback)
     {
         return !string.IsNullOrEmpty(hex) && ColorUtility.TryParseHtmlString(hex, out var c) ? c : fallback;
@@ -121,6 +126,44 @@ public class SimProfile
                 if (++n >= 5) break;
             }
         }
+        return p;
+    }
+
+    // ---- Room agent (single-function, lives in one room) --------------------------------------------
+
+    public static SimProfile ForRoomAgent(TowerFloors.AgentKindDef k, string roomId, int tiles, TowerFloors.Household household)
+    {
+        float energy = household == null || household.spentUsd < 0f ? 1f : Mathf.Clamp01(1f - household.spentUsd / Mathf.Max(1f, household.budgetUsd));
+        float space = Mathf.Clamp01(tiles / 12f);
+        var p = new SimProfile
+        {
+            kind = SimAgent.Kind.Agent,
+            id = $"room:{roomId}",
+            name = k.title,
+            subtitle = $"{Household.MemberName}'s {k.title.ToLowerInvariant()}",
+            color = ParseColor(k.color, Color.gray),
+            agentKind = k.id,
+            roomId = roomId,
+            actions = k.actions ?? new string[0],
+            traitsTabName = "Skills",
+            needs = new[]
+            {
+                new TowerFloors.Need { id = "energy", label = "Energy", value = energy },
+                new TowerFloors.Need { id = "focus", label = "Focus", value = 1f },
+                new TowerFloors.Need { id = "comfort", label = "Comfort", value = Mathf.Max(0.25f, space) },
+                new TowerFloors.Need { id = "social", label = "Social", value = 0.6f },
+                new TowerFloors.Need { id = "trust", label = "Trust", value = 0.2f },
+            },
+        };
+        float avg = (energy + 1f + Mathf.Max(0.25f, space) + 0.6f) / 4f;
+        p.mood = space < 0.3f ? "Uncomfortable" : avg >= 0.75f ? "Inspired" : "Focused";
+        p.moodReason = space < 0.3f ? "This room is a little cramped." : "Settled into the new room.";
+        p.moodColor = space < 0.3f ? new Color(0.90f, 0.76f, 0.23f) : new Color(0.23f, 0.82f, 0.44f);
+        if (k.skills != null) foreach (var s in k.skills) p.traits.Add(new Line { icon = "►", label = s, detail = "Level 1", value = 0.1f });
+        p.career.Add(new Line { icon = "■", label = k.title, detail = k.tagline });
+        p.career.Add(new Line { icon = "▲", label = "Trust level 1: Observer", detail = "Promotions come from reviewed work.", value = 0.2f });
+        p.career.Add(new Line { icon = "⌂", label = $"Lives in a {tiles * 4} m² room", detail = "Rooms can join a suite, and suites a floor, as needs grow." });
+        p.relationships.Add(new Line { icon = "♥", label = Household.MemberName, detail = "Boss", value = 0.5f });
         return p;
     }
 
