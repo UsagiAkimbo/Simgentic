@@ -26,7 +26,7 @@ using UnityEngine.UI;
 
 namespace Simgentic.EditorTools
 {
-    public static class SimgenticHQBuilder
+    public static partial class SimgenticHQBuilder
     {
         const string ScenePath = "Assets/Scenes/Simgentic_HQ.unity";
         const string MatDir = "Assets/Materials/Simgentic";
@@ -94,8 +94,15 @@ namespace Simgentic.EditorTools
                 go.transform.SetPositionAndRotation(new Vector3(n.x, 0f, n.z), Quaternion.Euler(0f, n.yaw, 0f));
             }
 
+            EnsureSimAssets();
             var interior = BuildInterior(scene, new Vector3(1000f, 0f, 0f));
-            var canvas = BuildCanvas();
+            var commerce = BuildCommerce(scene, floors, simController);
+            var canvas = BuildSimsCanvas(floors);
+            var plumbob = new GameObject("SimSelection").AddComponent<SimSelection>();
+            var plumbobSo = new SerializedObject(plumbob);
+            plumbobSo.FindProperty("material").objectReferenceValue =
+                EnsureMaterial("Plumbob.mat", "Universal Render Pipeline/Unlit", new Color(0.23f, 0.82f, 0.44f));
+            plumbobSo.ApplyModifiedPropertiesWithoutUndo();
             new GameObject("EventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule));
 
             var cam = Camera.main;
@@ -104,13 +111,14 @@ namespace Simgentic.EditorTools
             cam.fieldOfView = 42f;
             cam.farClipPlane = 2000f;
 
-            var sun = Object.FindFirstObjectByType<Light>();
+            var sun = Object.FindAnyObjectByType<Light>();
             if (sun != null) sun.transform.rotation = Quaternion.Euler(38f, -40f, 0f);
 
             var nav = hq.AddComponent<CityNavigator>();
             var navSo = new SerializedObject(nav);
             navSo.FindProperty("tower").objectReferenceValue = floors;
             navSo.FindProperty("interior").objectReferenceValue = interior;
+            navSo.FindProperty("commerce").objectReferenceValue = commerce;
             navSo.FindProperty("cam").objectReferenceValue = cam;
             navSo.FindProperty("uiRoot").objectReferenceValue = canvas;
             navSo.ApplyModifiedPropertiesWithoutUndo();
@@ -129,7 +137,7 @@ namespace Simgentic.EditorTools
         [MenuItem("Tools/Simgentic/HQ/Load Manifest Preview", priority = 210)]
         public static void LoadManifestPreview()
         {
-            var floors = Object.FindFirstObjectByType<TowerFloors>();
+            var floors = Object.FindAnyObjectByType<TowerFloors>();
             if (floors == null) { Debug.LogError("[Simgentic] No TowerFloors in the open scene."); return; }
             if (!File.Exists(ManifestPath))
             {
@@ -337,6 +345,10 @@ namespace Simgentic.EditorTools
                 figure.transform.localRotation = Quaternion.Euler(0f, yaw, 0f);
                 figure.transform.localScale = Vector3.one * AgentScale;
                 body = figure.GetComponentInChildren<Renderer>();
+                var anim = figure.GetComponentInChildren<Animator>();
+                if (anim == null) anim = figure.AddComponent<Animator>();
+                anim.runtimeAnimatorController = EnsureSimAssets();
+                anim.applyRootMotion = false;
             }
             else Debug.LogWarning("[Simgentic] Stickman prefab not found; seats will have nameplates only.");
 
@@ -360,6 +372,11 @@ namespace Simgentic.EditorTools
             col.center = new Vector3(0f, 1.8f, 0f);
             col.size = new Vector3(1.6f, 3.6f, 1.2f);
             Tag(root, "nameplate", slot);
+            var sim = root.AddComponent<SimAgent>();
+            sim.kind = SimAgent.Kind.Agent;
+            sim.animator = root.GetComponentInChildren<Animator>();
+            sim.body = body;
+            sim.headHeight = 4.5f; // clear the nameplate
 
             return new FloorInterior.SeatView { slot = slot, root = root, nameplate = label, body = body };
         }
@@ -434,46 +451,12 @@ namespace Simgentic.EditorTools
             return tmp;
         }
 
-        // ---- HQ canvas: FloorCard (city), FloorHud (inside a floor), Fade --------------------
+        // ---- Shared UI colours and helpers (the HUD itself is in SimgenticSimsBuilder.cs) ------------
 
         static readonly Color CardBg = new Color(0.07f, 0.08f, 0.11f, 0.94f);
         static readonly Color Ink = new Color(0.95f, 0.96f, 0.98f);
         static readonly Color Quiet = new Color(0.68f, 0.71f, 0.77f);
         static readonly Color Accent = new Color(0.30f, 0.85f, 1.00f);
-
-        static RectTransform BuildCanvas()
-        {
-            var go = new GameObject("HQCanvas", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
-            go.layer = LayerMask.NameToLayer("UI");
-            go.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
-            var scaler = go.GetComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1080f, 1920f); // phone-first
-            scaler.matchWidthOrHeight = 0.5f;
-            var root = (RectTransform)go.transform;
-
-            var card = Panel("FloorCard", root, 0.03f, 0.02f, 0.97f, 0.17f, CardBg);
-            Label("Title", card, "Project", 54f, Ink, FontStyles.Bold, 0.05f, 0.55f, 0.95f, 0.92f);
-            Label("Meta", card, "Floor", 30f, Quiet, FontStyles.Normal, 0.05f, 0.30f, 0.95f, 0.55f);
-            ButtonUI("EnterButton", card, "Enter floor", 0.62f, 0.07f, 0.95f, 0.30f, Accent, new Color(0.04f, 0.05f, 0.07f));
-
-            var hud = Panel("FloorHud", root, 0.02f, 0.89f, 0.98f, 0.985f, CardBg);
-            ButtonUI("BackButton", hud, "← City", 0.02f, 0.15f, 0.22f, 0.85f, new Color(1f, 1f, 1f, 0.12f), Ink);
-            Label("Title", hud, "Project", 44f, Ink, FontStyles.Bold, 0.25f, 0.45f, 0.98f, 0.95f);
-            Label("Meta", hud, "Floor", 24f, Quiet, FontStyles.Normal, 0.25f, 0.05f, 0.98f, 0.45f);
-
-            var panel = Panel("ObjectPanel", root, 0.04f, 0.03f, 0.96f, 0.30f, CardBg);
-            Label("Title", panel, "Object", 44f, Ink, FontStyles.Bold, 0.05f, 0.78f, 0.75f, 0.95f);
-            var body = Label("Body", panel, "", 28f, Quiet, FontStyles.Normal, 0.05f, 0.06f, 0.95f, 0.76f);
-            body.alignment = TextAlignmentOptions.TopLeft;
-            body.textWrappingMode = TextWrappingModes.Normal;
-            body.overflowMode = TextOverflowModes.Truncate;
-            ButtonUI("CloseButton", panel, "Close", 0.77f, 0.78f, 0.95f, 0.95f, new Color(1f, 1f, 1f, 0.12f), Ink);
-
-            var fade = Panel("Fade", root, 0f, 0f, 1f, 1f, new Color(0f, 0f, 0f, 0f));
-            fade.GetComponent<Image>().raycastTarget = false;
-            return root;
-        }
 
         static RectTransform Panel(string name, Transform parent, float x0, float y0, float x1, float y1, Color bg)
         {
@@ -522,7 +505,7 @@ namespace Simgentic.EditorTools
             {
                 if (state != PlayModeStateChange.EnteredPlayMode) return;
                 if (SceneManager.GetActiveScene().path != ScenePath) return;
-                var floors = Object.FindFirstObjectByType<TowerFloors>();
+                var floors = Object.FindAnyObjectByType<TowerFloors>();
                 if (floors == null || !File.Exists(ManifestPath)) return;
                 floors.ApplyManifestJson(File.ReadAllText(ManifestPath));
                 Debug.Log("[Simgentic] Play mode: city manifest loaded from " + ManifestPath);
@@ -531,7 +514,7 @@ namespace Simgentic.EditorTools
 
         static CityNavigator Nav()
         {
-            var n = Application.isPlaying ? Object.FindFirstObjectByType<CityNavigator>() : null;
+            var n = Application.isPlaying ? Object.FindAnyObjectByType<CityNavigator>() : null;
             if (n == null) Debug.LogError("[Simgentic] Enter Play mode in Simgentic_HQ first.");
             return n;
         }
@@ -539,7 +522,7 @@ namespace Simgentic.EditorTools
         [MenuItem("Tools/Simgentic/HQ/Debug: Select Latest Floor", priority = 300)]
         static void DebugSelectLatest()
         {
-            var n = Nav(); var t = Object.FindFirstObjectByType<TowerFloors>();
+            var n = Nav(); var t = Object.FindAnyObjectByType<TowerFloors>();
             if (n == null || t == null || t.Manifest == null) return;
             TowerFloors.Floor latest = null;
             foreach (var f in t.Manifest.tower.floors)

@@ -17,7 +17,7 @@ using UnityEngine;
 ///      Animator component).
 ///   2. In the Inspector, drag in the Animator, the ThoughtBubble Canvas
 ///      GameObject, and its TMP_Text. The Bridge field is optional — at
-///      Awake the script will FindObjectOfType<BridgeReceiver>() if empty.
+///      Awake the script will FindAnyObjectByType<BridgeReceiver>() if empty.
 ///   3. Make sure your Animator Controller has an Int parameter named
 ///      "State" and Any-State transitions keyed off equality with the
 ///      AgentState enum values (Idle=0, Thinking=1, ...).
@@ -55,7 +55,7 @@ public class AgentCharacterController : MonoBehaviour
 
     void Awake()
     {
-        if (bridge == null) bridge = FindObjectOfType<BridgeReceiver>();
+        if (bridge == null) bridge = FindAnyObjectByType<BridgeReceiver>();
         if (animator == null) animator = GetComponent<Animator>();
     }
 

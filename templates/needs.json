@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "notes": "Sims needs, translated. Values are 0..1, computed by scripts/plan-sims.mjs from the export (no message text). The HUD colours a bar green above 0.6, yellow above 0.3, red below. 'source' says what drives it today; 'later' says what will drive it once the agent pipeline and linked billing are live.",
+  "agentNeeds": [
+    { "id": "energy",    "label": "Energy",    "source": "Household budget left (linked billing).", "later": "API spend vs budget, live." },
+    { "id": "focus",     "label": "Focus",     "source": "Open briefs in the in tray (none yet: full).", "later": "Queue length and pending reviews." },
+    { "id": "knowledge", "label": "Knowledge", "source": "Project knowledge docs (log-scaled; 8+ docs is full).", "later": "Same, plus retrieval hits." },
+    { "id": "memory",    "label": "Memory",    "source": "Project memory files (3+ is full).", "later": "Memory freshness." },
+    { "id": "social",    "label": "Social",    "source": "How recently the project had a chat (full today, empty after 60 days).", "later": "Same." },
+    { "id": "trust",     "label": "Trust",     "source": "Trust-ladder rung (everyone starts on rung 1 of 5).", "later": "Promotions earned by reviewed work." }
+  ],
+  "coworkerNeeds": [
+    { "id": "social",    "label": "Social",    "source": "Days since the chat was last opened (full today, empty after 90 days)." },
+    { "id": "fun",       "label": "Fun",       "source": "Trait-based: cheerful/goofball/gamer types start higher." },
+    { "id": "depth",     "label": "Depth",     "source": "How long the conversation ran (40+ messages is full)." },
+    { "id": "energy",    "label": "Energy",    "source": "Household budget left (shared with the Agencies)." }
+  ],
+  "trustRungs": ["Observer", "Assistant", "Contributor", "Trusted", "Autonomous"],
+  "moods": [
+    { "id": "inspired",  "label": "Inspired",  "plumbob": "#3BD16F", "when": "average need ≥ 0.75" },
+    { "id": "focused",   "label": "Focused",   "plumbob": "#3BD16F", "when": "average need ≥ 0.6" },
+    { "id": "fine",      "label": "Fine",      "plumbob": "#9BD13B", "when": "average need ≥ 0.45" },
+    { "id": "bored",     "label": "Bored",     "plumbob": "#E5C33B", "when": "social is the lowest need and below 0.3" },
+    { "id": "uncomfortable", "label": "Uncomfortable", "plumbob": "#E5C33B", "when": "any need below 0.3" },
+    { "id": "tense",     "label": "Tense",     "plumbob": "#E5533B", "when": "energy below 0.15 (budget nearly spent)" }
+  ],
+  "household": { "name": "The Pena Household", "budgetUsd": 50, "note": "Linked-billing test users are capped at $50/month until Anthropic publishes the app." }
+}

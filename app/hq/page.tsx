@@ -1,19 +1,30 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import UnityCanvas, { UnityCanvasHandle } from "@/components/UnityCanvas";
+import { useRouter } from "next/navigation";
+import UnityCanvas, { UnityCanvasHandle, UnityUiEvent } from "@/components/UnityCanvas";
 
 // Stage 1: Simgentic HQ. Boots the same Unity build as the home page, switches it to the HQ
 // scene and hands it the city manifest (from /api/city). Unity announces "ready" once per
 // scene: the first time we request the HQ scene, the second time the HQ is live.
+//
+// The Sims HUD talks back through onUiEvent (unity-bridge/HostBridge.cs):
+//   autonomy.set  pause|play|fast  → remembered in localStorage, restored on the next visit
+//   chat.open     <chat id>        → a link to the conversation on claude.ai
+//   city.refresh                   → re-fetch /api/city and push it to Unity
+//   nav.classic                    → back to the agent room (/)
 const HQ_SCENE = "Simgentic_HQ";
+const AUTONOMY_KEY = "simgentic.autonomy";
+const CHAT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export default function HQPage() {
+  const router = useRouter();
   const unity = useRef<UnityCanvasHandle>(null);
   const manifest = useRef<string | null>(null);
   const readyCount = useRef(0);
   const [status, setStatus] = useState("Loading the city...");
   const [error, setError] = useState<string | null>(null);
+  const [chatLink, setChatLink] = useState<string | null>(null);
 
   const pushManifest = useCallback(() => {
     if (manifest.current && readyCount.current > 0) {
@@ -21,11 +32,11 @@ export default function HQPage() {
     }
   }, []);
 
-  useEffect(() => {
-    fetch("/api/city", { cache: "no-store" })
+  const loadCity = useCallback(() => {
+    return fetch("/api/city", { cache: "no-store" })
       .then(async (r) => {
         if (r.status === 404) {
-          throw new Error("No city data yet. Run: node scripts/import-claude-export.mjs");
+          throw new Error("No city data yet. Run: npm run city:import, then npm run city:plan");
         }
         if (!r.ok) throw new Error(`City data failed to load (${r.status}).`);
         manifest.current = await r.text();
@@ -33,6 +44,10 @@ export default function HQPage() {
       })
       .catch((e: Error) => setError(e.message));
   }, [pushManifest]);
+
+  useEffect(() => {
+    loadCity();
+  }, [loadCity]);
 
   const onReady = useCallback(() => {
     readyCount.current += 1;
@@ -42,8 +57,37 @@ export default function HQPage() {
       setStatus("Opening HQ...");
     } else {
       setStatus("");
+      const saved = typeof window !== "undefined" ? window.localStorage.getItem(AUTONOMY_KEY) : null;
+      if (saved === "pause" || saved === "play" || saved === "fast") {
+        unity.current?.sendMessage("BridgeReceiver", "SetAutonomy", saved);
+      }
     }
   }, [pushManifest]);
+
+  const onUiEvent = useCallback(
+    (e: UnityUiEvent) => {
+      switch (e.action) {
+        case "autonomy.set":
+          if (e.value === "pause" || e.value === "play" || e.value === "fast") {
+            window.localStorage.setItem(AUTONOMY_KEY, e.value);
+          }
+          break;
+        case "chat.open":
+          // A link, not window.open: Unity's click reaches us outside the browser's user gesture,
+          // so a pop-up would be blocked.
+          if (e.value && CHAT_ID.test(e.value)) setChatLink(`https://claude.ai/chat/${e.value}`);
+          break;
+        case "city.refresh":
+          setError(null);
+          loadCity();
+          break;
+        case "nav.classic":
+          router.push("/");
+          break;
+      }
+    },
+    [loadCity, router],
+  );
 
   return (
     <main className="relative h-[100dvh] w-full overflow-hidden bg-slate-950">
@@ -53,11 +97,22 @@ export default function HQPage() {
         buildName="sprite-agent"
         compression="unityweb"
         onReady={onReady}
+        onUiEvent={onUiEvent}
         onError={(m) => setError(m)}
       />
       {(status || error) && (
         <div className="pointer-events-none absolute left-3 top-3 max-w-[90vw] rounded-md bg-slate-900/80 px-3 py-2 text-xs">
           {error ? <span className="text-red-300">{error}</span> : <span className="text-slate-300">{status}</span>}
+        </div>
+      )}
+      {chatLink && (
+        <div className="absolute bottom-6 left-1/2 flex -translate-x-1/2 items-center gap-3 rounded-full bg-slate-900/95 px-4 py-2 text-sm text-slate-100 shadow-lg ring-1 ring-white/10">
+          <a href={chatLink} target="_blank" rel="noopener noreferrer" className="font-semibold text-sky-300 underline" onClick={() => setChatLink(null)}>
+            Open the chat on claude.ai ↗
+          </a>
+          <button type="button" aria-label="Dismiss" className="text-slate-400 hover:text-slate-200" onClick={() => setChatLink(null)}>
+            ×
+          </button>
         </div>
       )}
     </main>

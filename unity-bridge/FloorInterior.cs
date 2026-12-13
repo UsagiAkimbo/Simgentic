@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 
@@ -32,6 +33,10 @@ public class FloorInterior : MonoBehaviour
     public Transform CameraPose => cameraPose;
     public TowerFloors.Floor Current { get; private set; }
 
+    /// <summary>The seated agents of the open floor (the HUD's household strip).</summary>
+    public List<SimAgent> Agents { get; } = new List<SimAgent>();
+    TowerFloors tower;
+
     public void Show(TowerFloors.Floor f)
     {
         Current = f;
@@ -44,14 +49,24 @@ public class FloorInterior : MonoBehaviour
     // with nobody assigned is hidden.
     void FillSeats(TowerFloors.Floor f)
     {
+        Agents.Clear();
         if (seats == null) return;
         mpb ??= new MaterialPropertyBlock();
+        if (tower == null) tower = FindAnyObjectByType<TowerFloors>();
         foreach (var s in seats)
         {
             var seat = f?.SeatFor(s.slot);
             if (s.root != null) s.root.SetActive(seat != null);
             if (seat == null) continue;
             if (s.nameplate != null) s.nameplate.text = seat.title;
+            var sim = s.root != null ? s.root.GetComponent<SimAgent>() : null;
+            if (sim != null)
+            {
+                sim.kind = SimAgent.Kind.Agent;
+                sim.simId = $"{f.floor}:{seat.slot}";
+                sim.Profile = SimProfile.ForAgent(f, seat, tower != null ? tower.Manifest : null);
+                Agents.Add(sim);
+            }
             if (s.body != null)
             {
                 mpb.SetColor(BaseColorId, SlotColor(s.slot));

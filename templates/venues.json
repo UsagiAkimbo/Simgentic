@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "notes": "Commerce district venues. Regular conversations (chats outside any Project) become coworker Sims who hang out at the venue that fits their topic. Claude picks the venue (scripts/classify-coworkers.mjs); 'topics' guide that choice. 'prefab' is the MobileCity shop the Unity builder places; 'side' is the street side (north faces the default camera).",
+  "venues": [
+    { "id": "cafe", "name": "The Daily Grind", "kind": "Café", "prefab": "shop/shop 1", "side": "north", "color": "#E8A33D",
+      "topics": ["everyday questions", "advice", "life admin", "quick help", "small talk"],
+      "description": "Where the quick questions and everyday advice hang out." },
+    { "id": "bookstore", "name": "Margin Notes Books", "kind": "Bookstore", "prefab": "shop/shop 2", "side": "north", "color": "#7FB069",
+      "topics": ["writing", "editing", "research", "history", "learning", "language"],
+      "description": "Writing, research and anything you read twice." },
+    { "id": "electronics", "name": "Circuit Shack", "kind": "Electronics & code", "prefab": "shop/shop 3", "side": "north", "color": "#4FB3E8",
+      "topics": ["programming", "software", "AI tools", "web", "computers", "Claude itself"],
+      "description": "Code, computers, AI tooling and debugging sessions." },
+    { "id": "arcade", "name": "Respawn Arcade", "kind": "Arcade", "prefab": "shop/shop 7", "side": "north", "color": "#C86BFA",
+      "topics": ["video games", "game design", "game modding", "tabletop", "play"],
+      "description": "Games: playing them, making them, modding them." },
+    { "id": "gallery", "name": "Pixel & Pigment", "kind": "Gallery & design", "prefab": "shop/shop 6", "side": "north", "color": "#F07167",
+      "topics": ["art", "design", "images", "3D", "animation", "video"],
+      "description": "Art, design, images, 3D and video." },
+    { "id": "studio", "name": "Soundstage", "kind": "Music & media studio", "prefab": "shop/shop 5", "side": "north", "color": "#F4D35E",
+      "topics": ["music", "audio", "streaming", "podcasts", "broadcast", "social media"],
+      "description": "Music, streaming and everything on air." },
+    { "id": "market", "name": "Main Street Market", "kind": "Market", "prefab": "shop/mall b", "side": "south", "color": "#2EC4B6",
+      "topics": ["business", "money", "shopping", "real estate", "marketing", "legal paperwork"],
+      "description": "Business, money, buying and selling." },
+    { "id": "workshop", "name": "Fix-It Hardware", "kind": "Hardware & workshop", "prefab": "shop/shop 4", "side": "south", "color": "#B08968",
+      "topics": ["hardware", "repairs", "home", "DIY", "cars", "PC troubleshooting"],
+      "description": "Repairs, hardware, home projects and troubleshooting." },
+    { "id": "plaza", "name": "Fountain Plaza", "kind": "Town square", "prefab": "park/fountain 1", "side": "plaza", "color": "#9AA5B1",
+      "topics": ["anything else", "ideas", "philosophy", "science", "fun"],
+      "description": "Big ideas, science, musings and everything that fits nowhere else." }
+  ]
+}

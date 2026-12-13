@@ -8,8 +8,8 @@
     "start": "next start",
     "lint": "next lint",
     "city:import": "node scripts/import-claude-export.mjs",
-    "city:classify": "node scripts/classify-agencies.mjs",
-    "city:plan": "node scripts/plan-agencies.mjs"
+    "city:classify": "node scripts/classify-agencies.mjs && node scripts/classify-coworkers.mjs",
+    "city:plan": "node scripts/plan-agencies.mjs && node scripts/plan-sims.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.20.0",

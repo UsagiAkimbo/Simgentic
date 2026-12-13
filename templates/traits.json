@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "notes": "Sims-style traits for coworker Sims. Claude picks two per chat from how the conversation went (scripts/classify-coworkers.mjs). 'drive' shapes what the Sim does in the Commerce district: roam (0..1) = how often it wanders to other venues, social (0..1) = how often it chats with neighbours, pace = walking speed multiplier, idle = preferred idle animations.",
+  "traits": [
+    { "id": "creative",      "label": "Creative",      "icon": "✎", "drive": { "roam": 0.5, "social": 0.4, "pace": 1.0,  "idle": ["Thinking", "Looking Around"] } },
+    { "id": "geek",          "label": "Geek",          "icon": "⌨", "drive": { "roam": 0.3, "social": 0.3, "pace": 1.0,  "idle": ["Thinking", "Weight Shift"] } },
+    { "id": "bookworm",      "label": "Bookworm",      "icon": "❡", "drive": { "roam": 0.2, "social": 0.2, "pace": 0.9,  "idle": ["Thinking", "Idle"] } },
+    { "id": "ambitious",     "label": "Ambitious",     "icon": "▲", "drive": { "roam": 0.6, "social": 0.5, "pace": 1.2,  "idle": ["Weight Shift", "Victory"] } },
+    { "id": "perfectionist", "label": "Perfectionist", "icon": "◆", "drive": { "roam": 0.2, "social": 0.2, "pace": 1.0,  "idle": ["Thinking", "Looking Behind"] } },
+    { "id": "cheerful",      "label": "Cheerful",      "icon": "☺", "drive": { "roam": 0.5, "social": 0.8, "pace": 1.1,  "idle": ["Talking", "Victory"] } },
+    { "id": "outgoing",      "label": "Outgoing",      "icon": "✦", "drive": { "roam": 0.6, "social": 0.9, "pace": 1.1,  "idle": ["Talking", "Looking Around"] } },
+    { "id": "loner",         "label": "Loner",         "icon": "○", "drive": { "roam": 0.1, "social": 0.05, "pace": 0.9, "idle": ["Idle", "Looking Behind"] } },
+    { "id": "gamer",         "label": "Gamer",         "icon": "◉", "drive": { "roam": 0.3, "social": 0.5, "pace": 1.0,  "idle": ["Weight Shift", "Victory"] } },
+    { "id": "music-lover",   "label": "Music Lover",   "icon": "♪", "drive": { "roam": 0.4, "social": 0.5, "pace": 1.0,  "idle": ["Weight Shift", "Talking"] } },
+    { "id": "handy",         "label": "Handy",         "icon": "⚒", "drive": { "roam": 0.3, "social": 0.3, "pace": 1.0,  "idle": ["Looking Around", "Thinking"] } },
+    { "id": "genius",        "label": "Genius",        "icon": "∑", "drive": { "roam": 0.2, "social": 0.3, "pace": 0.95, "idle": ["Thinking", "Looking Around"] } },
+    { "id": "goofball",      "label": "Goofball",      "icon": "☻", "drive": { "roam": 0.7, "social": 0.7, "pace": 1.15, "idle": ["Victory", "Talking"] } },
+    { "id": "hot-headed",    "label": "Hot-Headed",    "icon": "✸", "drive": { "roam": 0.4, "social": 0.4, "pace": 1.2,  "idle": ["Disappointed", "Weight Shift"] } },
+    { "id": "curious",       "label": "Curious",       "icon": "?", "drive": { "roam": 0.8, "social": 0.5, "pace": 1.05, "idle": ["Looking Around", "Looking Behind"] } },
+    { "id": "practical",     "label": "Practical",     "icon": "■", "drive": { "roam": 0.2, "social": 0.3, "pace": 1.0,  "idle": ["Idle", "Weight Shift"] } }
+  ]
+}

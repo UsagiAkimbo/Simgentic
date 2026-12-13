@@ -8,23 +8,27 @@ using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
 /// <summary>
-/// Stage 1: moving between the city and a floor.
+/// Stage 1: moving around the city.
 ///
 /// City mode: drag to orbit the Projects tower, scroll (or pinch) to zoom, tap a floor band to
 /// select it. A card shows the project's name and counts with an "Enter floor" button.
-/// Floor mode: the camera cuts (through a fade) to the FloorInterior, re-labelled for the
-/// selected project; "← City" returns.
+/// Floor mode: the camera cuts (through a fade) to the FloorInterior, re-labelled and staffed for
+/// the selected project. Tap an agent to select it (plumbob, Sims panel, pie menu); tap an
+/// office object to see what it holds; the elevator or "← City" returns.
+/// Commerce mode: the Commerce district street, orbit and zoom like the city; tap a coworker to
+/// select it and open its pie menu.
 ///
 /// UI is pure layout found by name under the HQ canvas (same pattern as UIOverlayController):
 ///   FloorCard  (Title, Meta, EnterButton)   FloorHud (Title, Meta, BackButton)   Fade (Image)
-///   ObjectPanel (Title, Body, CloseButton): what a tapped office object holds (floor mode).
-/// In floor mode a tap on an Interactable opens the ObjectPanel; the elevator goes back to the city.
-/// Public methods (SelectFloor, EnterFloor, ExitToCity) are what BridgeReceiver will call.
+///   ObjectPanel (Title, Body, CloseButton): what a tapped office object holds.
+/// The Sims HUD (SimsHud) owns everything else. Public methods are what BridgeReceiver and the
+/// HUD call: SelectFloor, EnterFloor, ExitToCity, GoToTower, GoToCommerce, OpenObject.
 /// </summary>
 public class CityNavigator : MonoBehaviour
 {
     [SerializeField] TowerFloors tower;
     [SerializeField] FloorInterior interior;
+    [SerializeField] CommerceDistrict commerce;
     [SerializeField] Camera cam;
     [SerializeField] RectTransform uiRoot;
 
@@ -38,10 +42,19 @@ public class CityNavigator : MonoBehaviour
     [SerializeField] float dragDegreesPerPixel = 0.25f;
     [SerializeField] float focusDistance = 115f;
 
+    [Header("Commerce orbit")]
+    [SerializeField] float commerceYaw = 0f;
+    [SerializeField] float commercePitch = 22f;
+    [SerializeField] float commerceDistance = 50f;
+    [SerializeField] float commerceMinDistance = 22f, commerceMaxDistance = 170f;
+    [SerializeField] float commerceMinPitch = 8f, commerceMaxPitch = 70f;
+    [SerializeField] Vector2 commercePanX = new Vector2(105f, 290f);
+    [SerializeField] Vector2 commercePanZ = new Vector2(-60f, -5f);
+
     [Header("Transitions")]
     [SerializeField] float fadeSeconds = 0.35f;
 
-    public enum Mode { City, Floor }
+    public enum Mode { City, Floor, Commerce }
     public Mode Current { get; private set; } = Mode.City;
     public int SelectedFloor { get; private set; } = -1;
 
@@ -54,9 +67,15 @@ public class CityNavigator : MonoBehaviour
     bool busy;
     readonly List<RaycastResult> uiHits = new List<RaycastResult>();
 
+    // The tower orbit is kept while we are away in Commerce.
+    struct Orbit { public Vector3 pivot; public float yaw, pitch, distance; }
+    Orbit towerOrbit;
+    SimAgent follow;   // Commerce: the camera keeps a focused Sim in view until you pan
+
     void Awake()
     {
         if (cam == null) cam = Camera.main;
+        if (commerce == null) commerce = FindAnyObjectByType<CommerceDistrict>();
         pivotGoal = pivot; distanceGoal = distance;
         if (uiRoot != null)
         {
@@ -64,7 +83,7 @@ public class CityNavigator : MonoBehaviour
             cardTitle = Text(card, "Title"); cardMeta = Text(card, "Meta");
             hudTitle = Text(hud, "Title"); hudMeta = Text(hud, "Meta");
             Button(card, "EnterButton", () => EnterFloor(SelectedFloor));
-            Button(hud, "BackButton", ExitToCity);
+            Button(hud, "BackButton", Back);
             objectPanel = Find("ObjectPanel");
             panelTitle = Text(objectPanel, "Title"); panelBody = Text(objectPanel, "Body");
             Button(objectPanel, "CloseButton", HidePanel);
@@ -79,6 +98,8 @@ public class CityNavigator : MonoBehaviour
 
     void OnDestroy() { if (tower != null) tower.FloorSelected -= OnFloorSelected; }
 
+    static SimsHud Hud => SimsHud.Instance;
+
     // ---- Public API ---------------------------------------------------------------------------
 
     public void SelectFloor(int floor)
@@ -92,33 +113,88 @@ public class CityNavigator : MonoBehaviour
         if (busy || tower == null) return;
         var f = tower.FindFloor(floor);
         if (f == null || interior == null) return;
+        SimSelection.Clear();
         StartCoroutine(Transition(() =>
         {
+            if (Current == Mode.City) SaveTowerOrbit();
             interior.Show(f);
             Current = Mode.Floor;
             var pose = interior.CameraPose != null ? interior.CameraPose : interior.transform;
             cam.transform.SetPositionAndRotation(pose.position, pose.rotation);
             if (card != null) card.SetActive(false);
-            if (hud != null)
-            {
-                hud.SetActive(true);
-                if (hudTitle != null) hudTitle.text = f.name;
-                if (hudMeta != null) hudMeta.text = FloorInterior.Describe(f);
-            }
+            ShowHud(f.name, FloorInterior.Describe(f));
+            Hud?.ShowHousehold(interior.Agents, "Agency");
         }));
     }
 
     public void ExitToCity()
     {
         if (busy || Current != Mode.Floor) return;
+        GoToTower();
+    }
+
+    /// <summary>Back to the Projects tower from a floor or the Commerce district.</summary>
+    public void GoToTower()
+    {
+        if (busy || Current == Mode.City) return;
         HidePanel();
+        SimSelection.Clear();
         StartCoroutine(Transition(() =>
         {
             Current = Mode.City;
             if (hud != null) hud.SetActive(false);
+            Hud?.ShowHousehold(null);
             if (card != null && SelectedFloor > 0) card.SetActive(true);
+            RestoreTowerOrbit();
             ApplyOrbit(true);
         }));
+    }
+
+    public void GoToCommerce()
+    {
+        if (busy || Current == Mode.Commerce || commerce == null) return;
+        HidePanel();
+        SimSelection.Clear();
+        StartCoroutine(Transition(() =>
+        {
+            if (Current == Mode.City) SaveTowerOrbit();
+            Current = Mode.Commerce;
+            follow = null;
+            if (card != null) card.SetActive(false);
+            pivot = pivotGoal = commerce.Pivot;
+            yaw = commerceYaw; pitch = commercePitch;
+            distance = distanceGoal = commerceDistance;
+            ApplyOrbit(true);
+            int n = commerce.Sims.Count;
+            int venues = commerce.Venues != null ? commerce.Venues.Length : 0;
+            ShowHud("Commerce district", $"{n} coworker{(n == 1 ? "" : "s")} · {venues} venues");
+            var recent = new List<SimAgent>();
+            foreach (var s in commerce.Sims) { recent.Add(s); if (recent.Count >= 6) break; }
+            Hud?.ShowHousehold(recent, "Recent chats");
+        }));
+    }
+
+    void Back()
+    {
+        if (Current == Mode.Floor || Current == Mode.Commerce) GoToTower();
+    }
+
+    void ShowHud(string title, string meta)
+    {
+        if (hud == null) return;
+        hud.SetActive(true);
+        if (hudTitle != null) hudTitle.text = title;
+        if (hudMeta != null) hudMeta.text = meta;
+    }
+
+    void SaveTowerOrbit() => towerOrbit = new Orbit { pivot = pivotGoal, yaw = yaw, pitch = pitch, distance = distanceGoal };
+
+    void RestoreTowerOrbit()
+    {
+        if (towerOrbit.distance <= 0f) return;
+        pivot = pivotGoal = towerOrbit.pivot;
+        yaw = towerOrbit.yaw; pitch = towerOrbit.pitch;
+        distance = distanceGoal = towerOrbit.distance;
     }
 
     // ---- Selection ----------------------------------------------------------------------------
@@ -130,8 +206,9 @@ public class CityNavigator : MonoBehaviour
         {
             card.SetActive(Current == Mode.City);
             if (cardTitle != null) cardTitle.text = f.name;
-            if (cardMeta != null) cardMeta.text = FloorInterior.Describe(f);
+            if (cardMeta != null) cardMeta.text = FloorInterior.Describe(f) + (string.IsNullOrEmpty(f.mood) ? "" : $" · Agency mood: {f.mood}");
         }
+        if (Current != Mode.City) return;
         // Ease the orbit toward the floor's height.
         float y = tower.transform.position.y + tower.FloorTopY(f.floor) - tower.FloorHeight * 0.5f;
         pivotGoal = new Vector3(pivot.x, y, pivot.z);
@@ -142,20 +219,32 @@ public class CityNavigator : MonoBehaviour
 
     void Update()
     {
-        if (Current == Mode.City && !busy) HandleCityInput();
-        else if (Current == Mode.Floor && !busy) HandleFloorInput();
-        if (Current == Mode.City) ApplyOrbit(false);
+        if (busy) return;
+        if (Current == Mode.Floor) HandleFloorInput();
+        else HandleOrbitInput();
+        if (Current == Mode.Commerce && follow != null)
+        {
+            var p = follow.transform.position + Vector3.up * 2.5f;
+            p.x = Mathf.Clamp(p.x, commercePanX.x, commercePanX.y);
+            p.z = Mathf.Clamp(p.z, commercePanZ.x, commercePanZ.y);
+            pivotGoal = p;
+        }
+        if (Current != Mode.Floor) ApplyOrbit(false);
     }
 
-    void HandleCityInput()
+    void HandleOrbitInput()
     {
+        bool shop = Current == Mode.Commerce;
+        float dMin = shop ? commerceMinDistance : minDistance, dMax = shop ? commerceMaxDistance : maxDistance;
+        float pMin = shop ? commerceMinPitch : minPitch, pMax = shop ? commerceMaxPitch : maxPitch;
+
         var pointer = Pointer.current;
         // Pinch zoom (two touches).
         var ts = Touchscreen.current;
         if (ts != null && ts.touches.Count > 1 && ts.touches[0].isInProgress && ts.touches[1].isInProgress)
         {
             float d = Vector2.Distance(ts.touches[0].position.ReadValue(), ts.touches[1].position.ReadValue());
-            if (lastPinch > 0f) distanceGoal = Mathf.Clamp(distanceGoal * (lastPinch / Mathf.Max(1f, d)), minDistance, maxDistance);
+            if (lastPinch > 0f) distanceGoal = Mathf.Clamp(distanceGoal * (lastPinch / Mathf.Max(1f, d)), dMin, dMax);
             lastPinch = d; pressing = false; dragged = true;
             return;
         }
@@ -165,9 +254,11 @@ public class CityNavigator : MonoBehaviour
         if (mouse != null)
         {
             float scroll = mouse.scroll.ReadValue().y;
-            if (Mathf.Abs(scroll) > 0.01f)
-                distanceGoal = Mathf.Clamp(distanceGoal * (scroll > 0 ? 0.9f : 1.1f), minDistance, maxDistance);
+            if (Mathf.Abs(scroll) > 0.01f && !OverUI(mouse.position.ReadValue()))
+                distanceGoal = Mathf.Clamp(distanceGoal * (scroll > 0 ? 0.9f : 1.1f), dMin, dMax);
         }
+
+        if (shop) RotateStreet(mouse);
 
         if (pointer == null) return;
         Vector2 pos = pointer.position.ReadValue();
@@ -182,18 +273,79 @@ public class CityNavigator : MonoBehaviour
             if ((pos - pressPos).sqrMagnitude > 64f) dragged = true;
             if (dragged)
             {
-                yaw += delta.x * dragDegreesPerPixel;
-                pitch = Mathf.Clamp(pitch + delta.y * dragDegreesPerPixel, minPitch, maxPitch);
+                if (shop) Pan(delta);   // Sims-style: drag moves along the street
+                else
+                {
+                    yaw += delta.x * dragDegreesPerPixel;
+                    pitch = Mathf.Clamp(pitch + delta.y * dragDegreesPerPixel, pMin, pMax);
+                }
             }
         }
         else if (pressing && pointer.press.wasReleasedThisFrame)
         {
             pressing = false;
-            if (!dragged) TapAt(pos);
+            if (dragged) return;
+            if (shop) CommerceTap(pos);
+            else TapAt(pos);
         }
     }
 
-    // ---- Floor mode: tap office objects --------------------------------------------------------
+    void Pan(Vector2 delta)
+    {
+        var right = cam.transform.right; right.y = 0f; right.Normalize();
+        var fwd = cam.transform.forward; fwd.y = 0f; fwd.Normalize();
+        float k = distance * 0.0018f;
+        follow = null;
+        var p = pivotGoal - (right * delta.x + fwd * delta.y) * k;
+        p.x = Mathf.Clamp(p.x, commercePanX.x, commercePanX.y);
+        p.z = Mathf.Clamp(p.z, commercePanZ.x, commercePanZ.y);
+        pivotGoal = pivot = p;
+    }
+
+    // Right-drag (mouse) or Q / E rotate around the street.
+    void RotateStreet(Mouse mouse)
+    {
+        if (mouse != null && mouse.rightButton.isPressed)
+        {
+            var d = mouse.delta.ReadValue();
+            yaw += d.x * dragDegreesPerPixel;
+            pitch = Mathf.Clamp(pitch - d.y * dragDegreesPerPixel, commerceMinPitch, commerceMaxPitch);
+        }
+        var kb = Keyboard.current;
+        if (kb != null)
+        {
+            if (kb.qKey.isPressed) yaw -= 70f * Time.unscaledDeltaTime;
+            if (kb.eKey.isPressed) yaw += 70f * Time.unscaledDeltaTime;
+        }
+    }
+
+    /// <summary>Glide the camera to a Sim (household portraits). Street only; floors have a fixed camera.</summary>
+    public void FocusOn(SimAgent sim)
+    {
+        if (sim == null || Current != Mode.Commerce) return;
+        follow = sim;
+        distanceGoal = Mathf.Min(distanceGoal, 30f);
+    }
+
+    void CommerceTap(Vector2 screen)
+    {
+        if (Physics.Raycast(cam.ScreenPointToRay(screen), out var hit, 2000f))
+        {
+            var sim = hit.collider.GetComponentInParent<SimAgent>();
+            if (sim != null) { PickSim(sim, screen); return; }
+        }
+        SimSelection.Clear();
+        Hud?.ClosePie();
+    }
+
+    void PickSim(SimAgent sim, Vector2 screen)
+    {
+        HidePanel();
+        SimSelection.Select(sim);
+        Hud?.OpenPie(screen, sim);
+    }
+
+    // ---- Floor mode: tap agents and office objects ---------------------------------------------
 
     void HandleFloorInput()
     {
@@ -216,24 +368,36 @@ public class CityNavigator : MonoBehaviour
     {
         if (Physics.Raycast(cam.ScreenPointToRay(screen), out var hit, 500f))
         {
+            var sim = hit.collider.GetComponentInParent<SimAgent>();
+            if (sim != null && sim.Profile != null) { PickSim(sim, screen); return; }
             var it = hit.collider.GetComponentInParent<Interactable>();
             if (it != null) { OpenObject(it); return; }
         }
         HidePanel();
+        SimSelection.Clear();
+        Hud?.ClosePie();
     }
 
     /// <summary>Show what an office object holds. The elevator returns to the city.</summary>
     public void OpenObject(Interactable it)
     {
         if (it == null) return;
-        if (it.objectId == "elevator") { ExitToCity(); return; }
-        var def = tower != null ? tower.FindObject(it.objectId) : null;
+        OpenObject(it.objectId, it.slot);
+    }
+
+    public void OpenObject(string objectId, string slot)
+    {
+        if (objectId == "elevator") { ExitToCity(); return; }
+        var def = tower != null ? tower.FindObject(objectId) : null;
         var f = interior != null ? interior.Current : null;
-        var seat = string.IsNullOrEmpty(it.slot) ? null : f?.SeatFor(it.slot);
+        var seat = string.IsNullOrEmpty(slot) ? null : f?.SeatFor(slot);
         if (objectPanel == null) return;
+        SimSelection.Clear();
+        Hud?.ClosePie();
         objectPanel.SetActive(true);
-        if (panelTitle != null) panelTitle.text = (def?.label ?? it.objectId) + (seat != null ? $" · {seat.title}" : "");
-        if (panelBody != null) panelBody.text = Body(it.objectId, def, f, seat);
+        objectPanel.transform.SetAsLastSibling();
+        if (panelTitle != null) panelTitle.text = (def?.label ?? objectId) + (seat != null ? $" · {seat.title}" : "");
+        if (panelBody != null) panelBody.text = Body(objectId, def, f, seat);
     }
 
     public void HidePanel()
@@ -274,10 +438,15 @@ public class CityNavigator : MonoBehaviour
     void TapAt(Vector2 screen)
     {
         var ray = cam.ScreenPointToRay(screen);
-        if (Physics.Raycast(ray, out var hit, 5000f) && tower != null)
+        if (Physics.Raycast(ray, out var hit, 5000f))
         {
-            int floor = tower.FloorAt(hit.point);
-            if (floor > 0) { SelectFloor(floor); return; }
+            // A coworker visible from the tower view: jump into Commerce.
+            if (hit.collider.GetComponentInParent<SimAgent>() != null) { GoToCommerce(); return; }
+            if (tower != null)
+            {
+                int floor = tower.FloorAt(hit.point);
+                if (floor > 0) { SelectFloor(floor); return; }
+            }
         }
         // Tapping empty sky or ground clears the card.
         if (card != null) card.SetActive(false);

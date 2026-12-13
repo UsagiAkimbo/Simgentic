@@ -21,7 +21,7 @@ public class TowerFloors : MonoBehaviour
 {
     // ---- Manifest contract (JsonUtility; mirrors scripts/import-claude-export.mjs) ------------
 
-    [Serializable] public class CityManifest { public int version; public Tower tower; public Agency[] agencies; public ObjectDef[] objects; }
+    [Serializable] public class CityManifest { public int version; public Tower tower; public Agency[] agencies; public ObjectDef[] objects; public Commerce commerce; public Household household; public Catalog catalog; }
     [Serializable] public class Tower { public Floor[] floors; public Penthouse penthouse; }
     [Serializable] public class Penthouse { public int memoryFiles; }
     [Serializable]
@@ -43,6 +43,13 @@ public class TowerFloors : MonoBehaviour
         public string industryId;
         public string irsCode;
         public Seat[] roster;
+        // Sims layer (scripts/plan-sims.mjs)
+        public Need[] needs;
+        public int trustRung;
+        public string trustTitle;
+        public string mood;
+        public string moodColor;
+        public string moodReason;
 
         public Seat SeatFor(string slot)
         {
@@ -60,6 +67,22 @@ public class TowerFloors : MonoBehaviour
         foreach (var o in Manifest.objects) if (o.id == id) return o;
         return null;
     }
+    // Sims layer (scripts/plan-sims.mjs)
+    [Serializable] public class Need { public string id; public string label; public float value; }
+    [Serializable] public class Commerce { public Coworker[] coworkers; }
+    [Serializable]
+    public class Coworker
+    {
+        public string id; public string title; public string createdAt; public string updatedAt; public int messages;
+        public string venueId; public string[] traits; public string nickname; public string occupation; public string topic;
+        public int daysSince; public Need[] needs; public float friendship; public string mood; public string moodColor; public string moodReason;
+    }
+    [Serializable] public class Household { public string name; public float budgetUsd; public float spentUsd; public bool linked; public string autonomy; }
+    [Serializable] public class Catalog { public TraitDef[] traits; public VenueDef[] venues; public SkillDef[] skills; public string[] trustRungs; }
+    [Serializable] public class TraitDef { public string id; public string label; public string icon; public float roam; public float social; public float pace; public string[] idle; }
+    [Serializable] public class VenueDef { public string id; public string name; public string kind; public string color; public string description; public int regulars; }
+    [Serializable] public class SkillDef { public string id; public string label; public string kind; }
+
     [Serializable] public class Agency { public string projectId; public int floor; public Chat[] chats; }
     [Serializable] public class Chat { public string id; public string title; public string createdAt; public string updatedAt; public int messages; }
 
@@ -86,6 +109,8 @@ public class TowerFloors : MonoBehaviour
     [SerializeField] Color penthouseColor = new Color(0.95f, 0.55f, 1.00f);
 
     public event Action<Floor> FloorSelected;
+    /// <summary>Raised after every manifest is applied (the Commerce district and the HUD listen).</summary>
+    public event Action<CityManifest> ManifestApplied;
 
     public CityManifest Manifest { get; private set; }
     public int FloorCount => Manifest?.tower?.floors?.Length ?? 0;
@@ -117,6 +142,7 @@ public class TowerFloors : MonoBehaviour
         if (m?.tower?.floors == null) { Debug.LogWarning("[Tower] Manifest has no floors."); return; }
         Manifest = m;
         Rebuild();
+        ManifestApplied?.Invoke(m);
         Debug.Log($"[Tower] {FloorCount} floors ({FloorHeight:F2} m each), penthouse memory {m.tower.penthouse?.memoryFiles ?? 0}");
     }
 

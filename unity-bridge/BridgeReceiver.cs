@@ -79,18 +79,18 @@ public class BridgeReceiver : MonoBehaviour
 
         if (cameraController == null)
         {
-            cameraController = FindObjectOfType<CameraController>();
+            cameraController = FindAnyObjectByType<CameraController>();
         }
 
         if (overlayController == null)
         {
-            overlayController = FindObjectOfType<UIOverlayController>();
+            overlayController = FindAnyObjectByType<UIOverlayController>();
         }
 
         if (dashboardController == null)
         {
             // includeInactive: the DashboardPanel typically starts hidden.
-            dashboardController = FindObjectOfType<DashboardController>(true);
+            dashboardController = FindAnyObjectByType<DashboardController>(FindObjectsInactive.Include);
         }
     }
 
@@ -277,9 +277,45 @@ public class BridgeReceiver : MonoBehaviour
     public void SetCityManifest(string json)
     {
         PendingCityManifest = json;
-        var tower = FindFirstObjectByType<TowerFloors>();
+        var tower = FindAnyObjectByType<TowerFloors>();
         if (tower != null) tower.ApplyManifestJson(json);
         Debug.Log($"[Bridge] city manifest received ({json?.Length ?? 0} chars){(tower == null ? ", held until the tower loads" : "")}");
+    }
+
+    // ---- Sims HUD (Simgentic_HQ) -------------------------------------------------------------
+
+    /// <summary>Host → Unity: the household's autonomy, "pause" | "play" | "fast" (saved by the host).</summary>
+    public void SetAutonomy(string level)
+    {
+        var hud = SimsHud.Instance;
+        if (hud != null) hud.SetAutonomy(level, false);
+        else SimAgent.SetSpeed(SimAgent.ParseSpeed(level));
+    }
+
+    [Serializable] class FundsMsg { public float spentUsd = -1f; public float budgetUsd = 50f; public bool linked; }
+
+    /// <summary>Host → Unity: live funds, {"spentUsd": 3.2, "budgetUsd": 50, "linked": true}.</summary>
+    public void SetFunds(string json)
+    {
+        try
+        {
+            var f = JsonUtility.FromJson<FundsMsg>(json);
+            SimsHud.Instance?.SetFunds(f.spentUsd, f.budgetUsd, f.linked);
+        }
+        catch (Exception e) { Debug.LogWarning($"[Bridge] SetFunds: {e.Message}"); }
+    }
+
+    [Serializable] class NoteMsg { public string title; public string body; public string color; }
+
+    /// <summary>Host → Unity: a Sims-style notification, {"title": "...", "body": "...", "color": "#3BD16F"}.</summary>
+    public void Notify(string json)
+    {
+        try
+        {
+            var n = JsonUtility.FromJson<NoteMsg>(json);
+            SimsHud.Instance?.Notify(n.title, n.body, SimProfile.ParseColor(n.color, new Color(0.27f, 0.78f, 0.98f)));
+        }
+        catch (Exception e) { Debug.LogWarning($"[Bridge] Notify: {e.Message}"); }
     }
 
     /// <summary>Called from the host to switch scenes, e.g. "Simgentic_HQ".</summary>
