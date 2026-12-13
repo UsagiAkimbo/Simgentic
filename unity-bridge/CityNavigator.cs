@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Collections.Generic;
+using System.Text;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -16,6 +17,8 @@ using UnityEngine.UI;
 ///
 /// UI is pure layout found by name under the HQ canvas (same pattern as UIOverlayController):
 ///   FloorCard  (Title, Meta, EnterButton)   FloorHud (Title, Meta, BackButton)   Fade (Image)
+///   ObjectPanel (Title, Body, CloseButton): what a tapped office object holds (floor mode).
+/// In floor mode a tap on an Interactable opens the ObjectPanel; the elevator goes back to the city.
 /// Public methods (SelectFloor, EnterFloor, ExitToCity) are what BridgeReceiver will call.
 /// </summary>
 public class CityNavigator : MonoBehaviour
@@ -42,8 +45,8 @@ public class CityNavigator : MonoBehaviour
     public Mode Current { get; private set; } = Mode.City;
     public int SelectedFloor { get; private set; } = -1;
 
-    GameObject card, hud;
-    TMP_Text cardTitle, cardMeta, hudTitle, hudMeta;
+    GameObject card, hud, objectPanel;
+    TMP_Text cardTitle, cardMeta, hudTitle, hudMeta, panelTitle, panelBody;
     Image fade;
     Vector3 pivotGoal; float distanceGoal;
     Vector2 pressPos, lastPos; bool pressing, dragged;
@@ -62,10 +65,14 @@ public class CityNavigator : MonoBehaviour
             hudTitle = Text(hud, "Title"); hudMeta = Text(hud, "Meta");
             Button(card, "EnterButton", () => EnterFloor(SelectedFloor));
             Button(hud, "BackButton", ExitToCity);
+            objectPanel = Find("ObjectPanel");
+            panelTitle = Text(objectPanel, "Title"); panelBody = Text(objectPanel, "Body");
+            Button(objectPanel, "CloseButton", HidePanel);
             var f = Find("Fade"); fade = f != null ? f.GetComponent<Image>() : null;
         }
         if (card != null) card.SetActive(false);
         if (hud != null) hud.SetActive(false);
+        if (objectPanel != null) objectPanel.SetActive(false);
         if (fade != null) { fade.color = new Color(0, 0, 0, 0); fade.raycastTarget = false; }
         if (tower != null) tower.FloorSelected += OnFloorSelected;
     }
@@ -104,6 +111,7 @@ public class CityNavigator : MonoBehaviour
     public void ExitToCity()
     {
         if (busy || Current != Mode.Floor) return;
+        HidePanel();
         StartCoroutine(Transition(() =>
         {
             Current = Mode.City;
@@ -135,6 +143,7 @@ public class CityNavigator : MonoBehaviour
     void Update()
     {
         if (Current == Mode.City && !busy) HandleCityInput();
+        else if (Current == Mode.Floor && !busy) HandleFloorInput();
         if (Current == Mode.City) ApplyOrbit(false);
     }
 
@@ -182,6 +191,84 @@ public class CityNavigator : MonoBehaviour
             pressing = false;
             if (!dragged) TapAt(pos);
         }
+    }
+
+    // ---- Floor mode: tap office objects --------------------------------------------------------
+
+    void HandleFloorInput()
+    {
+        var pointer = Pointer.current;
+        if (pointer == null) return;
+        Vector2 pos = pointer.position.ReadValue();
+        if (pointer.press.wasPressedThisFrame)
+        {
+            pressing = !OverUI(pos);
+            pressPos = pos;
+        }
+        else if (pressing && pointer.press.wasReleasedThisFrame)
+        {
+            pressing = false;
+            if ((pos - pressPos).sqrMagnitude <= 64f) FloorTap(pos);
+        }
+    }
+
+    void FloorTap(Vector2 screen)
+    {
+        if (Physics.Raycast(cam.ScreenPointToRay(screen), out var hit, 500f))
+        {
+            var it = hit.collider.GetComponentInParent<Interactable>();
+            if (it != null) { OpenObject(it); return; }
+        }
+        HidePanel();
+    }
+
+    /// <summary>Show what an office object holds. The elevator returns to the city.</summary>
+    public void OpenObject(Interactable it)
+    {
+        if (it == null) return;
+        if (it.objectId == "elevator") { ExitToCity(); return; }
+        var def = tower != null ? tower.FindObject(it.objectId) : null;
+        var f = interior != null ? interior.Current : null;
+        var seat = string.IsNullOrEmpty(it.slot) ? null : f?.SeatFor(it.slot);
+        if (objectPanel == null) return;
+        objectPanel.SetActive(true);
+        if (panelTitle != null) panelTitle.text = (def?.label ?? it.objectId) + (seat != null ? $" · {seat.title}" : "");
+        if (panelBody != null) panelBody.text = Body(it.objectId, def, f, seat);
+    }
+
+    public void HidePanel()
+    {
+        if (objectPanel != null) objectPanel.SetActive(false);
+    }
+
+    static string Body(string id, TowerFloors.ObjectDef def, TowerFloors.Floor f, TowerFloors.Seat seat)
+    {
+        var sb = new StringBuilder(def?.description ?? "");
+        string skills = seat?.skills != null && seat.skills.Length > 0 ? string.Join(", ", seat.skills) : "none yet";
+        switch (id)
+        {
+            case "nameplate":
+                sb.Append($"\n\nRole: {seat?.title}\nSkills: {skills}");
+                if (f != null && !string.IsNullOrEmpty(f.firm)) sb.Append($"\nFirm: {f.firm} · {f.firmType} · IRS {f.irsCode}");
+                break;
+            case "computer":
+                sb.Append($"\n\nSkills: {skills}");
+                break;
+            case "inbox":
+                sb.Append("\n\nNo briefs yet. Briefs arrive with the agent pipeline.");
+                break;
+            case "outbox":
+                if (f != null) sb.Append($"\n\n{f.chats} past chat{(f.chats == 1 ? "" : "s")} filed for this project.");
+                break;
+            case "file-room":
+                if (f != null) sb.Append($"\n\n{f.docs} knowledge doc{(f.docs == 1 ? "" : "s")} · {f.memoryFiles} memory file{(f.memoryFiles == 1 ? "" : "s")}");
+                break;
+            case "meeting-room":
+                var reviewer = f?.SeatFor("reviewer");
+                if (reviewer != null) sb.Append($"\n\nReviewer: {reviewer.title}");
+                break;
+        }
+        return sb.ToString();
     }
 
     void TapAt(Vector2 screen)

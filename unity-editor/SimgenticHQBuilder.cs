@@ -233,13 +233,173 @@ namespace Simgentic.EditorTools
             pose.localPosition = new Vector3(10f, 17f, -8.5f);
             pose.localRotation = Quaternion.LookRotation(new Vector3(10f, 0f, 8f) - pose.localPosition, Vector3.up);
 
+            var seats = BuildAgency(scene, t);
+
             var fi = root.AddComponent<FloorInterior>();
             var so = new SerializedObject(fi);
             so.FindProperty("signTitle").objectReferenceValue = title;
             so.FindProperty("signMeta").objectReferenceValue = meta;
             so.FindProperty("cameraPose").objectReferenceValue = pose;
+            var seatsProp = so.FindProperty("seats");
+            seatsProp.arraySize = seats.Length;
+            for (int i = 0; i < seats.Length; i++)
+            {
+                var e = seatsProp.GetArrayElementAtIndex(i);
+                e.FindPropertyRelative("slot").stringValue = seats[i].slot;
+                e.FindPropertyRelative("root").objectReferenceValue = seats[i].root;
+                e.FindPropertyRelative("nameplate").objectReferenceValue = seats[i].nameplate;
+                e.FindPropertyRelative("body").objectReferenceValue = seats[i].body;
+            }
             so.ApplyModifiedPropertiesWithoutUndo();
             return fi;
+        }
+
+        // ---- Agency: desk props, office objects, file room, seated agents ---------------------
+
+        const string StickmanPrefab = "Assets/BizulkaProduction/Stickman/Prefabs/Stickman_heads_sphere.prefab";
+        const float DeskTop = 1.47f;      // SO_DeskPreset top surface (measured)
+        const float AgentScale = 1.8f;    // Stickman is 1.9 m; the office kit is ~2x real scale
+
+        static readonly (string slot, string station)[] DeskSeats =
+        {
+            ("lead", "Station_Desk_1"), ("researcher", "Station_Desk_2"),
+            ("specialist", "Station_Desk_3"), ("specialist2", "Station_Desk_4"),
+        };
+
+        static FloorInterior.SeatView[] BuildAgency(Scene scene, Transform room)
+        {
+            var seats = new System.Collections.Generic.List<FloorInterior.SeatView>();
+
+            foreach (var (slot, station) in DeskSeats)
+            {
+                var desk = room.Find(station);
+                if (desk == null) continue;
+                // Tap targets on the desk top (desk-local; the agent sits on the -z side facing +z).
+                Prop(scene, desk, "SO_PaperTray_01", new Vector3(-2.05f, DeskTop, 0.30f), 0f, "inbox", slot);
+                Prop(scene, desk, "SO_PaperTray_02", new Vector3(-1.35f, DeskTop, 0.30f), 0f, "outbox", slot);
+                Prop(scene, desk, "SO_Deskphone_01", new Vector3(2.05f, DeskTop, -0.45f), 0f, "telephone", slot);
+                Prop(scene, desk, "SO_Boxfile_01", new Vector3(2.25f, DeskTop, 0.40f), 0f, "file-box", slot);
+                Prop(scene, desk, "SO_Notepad_01", new Vector3(1.35f, DeskTop, -0.55f), 0f, "notepad", slot);
+                // The preset's monitors are part of its mesh, so the computer is a box over them.
+                var pc = new GameObject("Computer");
+                pc.transform.SetParent(desk, false);
+                pc.transform.localPosition = new Vector3(-0.2f, DeskTop + 0.6f, 0.05f);
+                pc.AddComponent<BoxCollider>().size = new Vector3(2.4f, 1.2f, 0.9f);
+                Tag(pc, "computer", slot);
+
+                seats.Add(Agent(scene, desk, slot, new Vector3(0f, 0f, -1.9f), 0f));
+            }
+
+            // Office objects (whole Agency).
+            AddBoundsCollider(Tag(room.Find("Station_Whiteboard")?.gameObject, "whiteboard", null));
+            AddBoundsCollider(Tag(room.Find("Station_Review")?.gameObject, "meeting-room", null));
+            AddBoundsCollider(Tag(room.Find("Station_Outbox")?.gameObject, "photocopier", null));
+            AddBoundsCollider(Tag(room.Find("Station_Elevator")?.gameObject, "elevator", null));
+            var cooler = FindChildStartingWith(room, "SO_WaterCooler");
+            AddBoundsCollider(Tag(cooler, "break-room", null));
+
+            // File room: cabinet and server tower against the east side, by the elevator.
+            var fileRoom = new GameObject("FileRoom");
+            fileRoom.transform.SetParent(room, false);
+            Place(scene, "SO_FileCabinet_01", fileRoom.transform, new Vector3(19.2f, 0f, 7.9f), -90f);
+            Place(scene, "SO_FileCabinet_01", fileRoom.transform, new Vector3(19.2f, 0f, 9.2f), -90f);
+            Place(scene, "SO_ComputerTower", fileRoom.transform, new Vector3(19.3f, 0f, 6.6f), -90f);
+            AddBoundsCollider(Tag(fileRoom, "file-room", null));
+
+            // Reviewer at the meeting table's west end; archivist in front of the file room.
+            var review = room.Find("Station_Review");
+            if (review != null) seats.Add(Agent(scene, review, "reviewer", new Vector3(-2.6f, 0f, 0f), 90f));
+            seats.Add(Agent(scene, fileRoom.transform, "archivist", new Vector3(17.4f, 0f, 8.4f), 90f));
+            return seats.ToArray();
+        }
+
+        static GameObject Prop(Scene scene, Transform parent, string prefab, Vector3 local, float yaw, string objectId, string slot)
+        {
+            var go = Place(scene, prefab, parent, local, yaw);
+            if (go == null) return null;
+            AddBoundsCollider(Tag(go, objectId, slot), 1.6f); // a little bigger than the prop, for fingers
+            return go;
+        }
+
+        static FloorInterior.SeatView Agent(Scene scene, Transform parent, string slot, Vector3 local, float yaw)
+        {
+            var root = new GameObject("Seat_" + slot);
+            root.transform.SetParent(parent, false);
+            root.transform.localPosition = local;
+
+            var asset = AssetDatabase.LoadAssetAtPath<GameObject>(StickmanPrefab);
+            Renderer body = null;
+            if (asset != null)
+            {
+                var figure = (GameObject)PrefabUtility.InstantiatePrefab(asset, scene);
+                figure.transform.SetParent(root.transform, false);
+                figure.transform.localPosition = Vector3.zero;
+                figure.transform.localRotation = Quaternion.Euler(0f, yaw, 0f);
+                figure.transform.localScale = Vector3.one * AgentScale;
+                body = figure.GetComponentInChildren<Renderer>();
+            }
+            else Debug.LogWarning("[Simgentic] Stickman prefab not found; seats will have nameplates only.");
+
+            // Nameplate above the head, facing the camera (-z), on a dark plate.
+            var plate = new GameObject("Nameplate");
+            plate.transform.SetParent(root.transform, false);
+            plate.transform.localPosition = new Vector3(0f, 4.0f, 0f);
+            plate.transform.rotation = Quaternion.identity;
+            var bg = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            Object.DestroyImmediate(bg.GetComponent<BoxCollider>());
+            bg.name = "Plate";
+            bg.transform.SetParent(plate.transform, false);
+            bg.transform.localPosition = new Vector3(0f, 0f, 0.05f);
+            bg.transform.localScale = new Vector3(4.2f, 0.75f, 0.05f);
+            bg.GetComponent<Renderer>().sharedMaterial =
+                EnsureMaterial("SignPlate.mat", "Universal Render Pipeline/Unlit", new Color(0.09f, 0.10f, 0.13f));
+            var label = Text3D("Title", plate.transform, Vector3.zero, 4.0f, 4.2f, FontStyles.Bold, new Color(0.96f, 0.97f, 0.99f));
+            label.text = slot;
+
+            var col = root.AddComponent<BoxCollider>();
+            col.center = new Vector3(0f, 1.8f, 0f);
+            col.size = new Vector3(1.6f, 3.6f, 1.2f);
+            Tag(root, "nameplate", slot);
+
+            return new FloorInterior.SeatView { slot = slot, root = root, nameplate = label, body = body };
+        }
+
+        static GameObject Tag(GameObject go, string objectId, string slot)
+        {
+            if (go == null) return null;
+            // Not "??": Unity's fake-null from GetComponent defeats it in the Editor.
+            if (!go.TryGetComponent<Interactable>(out var it)) it = go.AddComponent<Interactable>();
+            it.objectId = objectId;
+            it.slot = slot;
+            return go;
+        }
+
+        // One BoxCollider on the object covering all its renderers (local space), optionally padded.
+        static void AddBoundsCollider(GameObject go, float pad = 1f)
+        {
+            if (go == null) return;
+            var rends = go.GetComponentsInChildren<Renderer>();
+            if (rends.Length == 0) return;
+            var inv = go.transform.worldToLocalMatrix;
+            var b = new Bounds(inv.MultiplyPoint3x4(rends[0].bounds.center), Vector3.zero);
+            foreach (var r in rends)
+            {
+                var rb = r.bounds;
+                for (int i = 0; i < 8; i++)
+                {
+                    var corner = rb.center + Vector3.Scale(rb.extents, new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1));
+                    b.Encapsulate(inv.MultiplyPoint3x4(corner));
+                }
+            }
+            if (!go.TryGetComponent<BoxCollider>(out var col)) col = go.AddComponent<BoxCollider>();
+            col.center = b.center;
+            col.size = b.size * pad;
+        }
+
+        static GameObject FindChildStartingWith(Transform parent, string prefix)
+        {
+            foreach (Transform c in parent) if (c.name.StartsWith(prefix)) return c.gameObject;
+            return null;
         }
 
         static GameObject Place(Scene scene, string prefab, Transform parent, Vector3 local, float yaw, string rename = null)
@@ -301,6 +461,14 @@ namespace Simgentic.EditorTools
             ButtonUI("BackButton", hud, "← City", 0.02f, 0.15f, 0.22f, 0.85f, new Color(1f, 1f, 1f, 0.12f), Ink);
             Label("Title", hud, "Project", 44f, Ink, FontStyles.Bold, 0.25f, 0.45f, 0.98f, 0.95f);
             Label("Meta", hud, "Floor", 24f, Quiet, FontStyles.Normal, 0.25f, 0.05f, 0.98f, 0.45f);
+
+            var panel = Panel("ObjectPanel", root, 0.04f, 0.03f, 0.96f, 0.30f, CardBg);
+            Label("Title", panel, "Object", 44f, Ink, FontStyles.Bold, 0.05f, 0.78f, 0.75f, 0.95f);
+            var body = Label("Body", panel, "", 28f, Quiet, FontStyles.Normal, 0.05f, 0.06f, 0.95f, 0.76f);
+            body.alignment = TextAlignmentOptions.TopLeft;
+            body.textWrappingMode = TextWrappingModes.Normal;
+            body.overflowMode = TextOverflowModes.Truncate;
+            ButtonUI("CloseButton", panel, "Close", 0.77f, 0.78f, 0.95f, 0.95f, new Color(1f, 1f, 1f, 0.12f), Ink);
 
             var fade = Panel("Fade", root, 0f, 0f, 1f, 1f, new Color(0f, 0f, 0f, 0f));
             fade.GetComponent<Image>().raycastTarget = false;

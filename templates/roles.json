@@ -327,6 +327,182 @@
         "web-research",
         "draft-docs"
       ]
+    },
+    {
+      "id": "level-designer",
+      "slot": "specialist",
+      "title": "Level Designer",
+      "onet": "15-1255.01",
+      "functions": {
+        "game-design": 3,
+        "3d-art": 1
+      },
+      "skills": [
+        "draft-docs",
+        "unity-toolkit"
+      ],
+      "origin": "suggested by Claude for 5 projects, 2026-12-13"
+    },
+    {
+      "id": "pixel-artist",
+      "slot": "specialist",
+      "title": "Pixel Artist & Sprite Animator",
+      "onet": "27-1014.00",
+      "functions": {
+        "visual-art": 3,
+        "animation": 2
+      },
+      "skills": [
+        "art-direction"
+      ],
+      "origin": "suggested for 6 projects"
+    },
+    {
+      "id": "prompt-artist",
+      "slot": "specialist",
+      "title": "AI Art Prompt Specialist",
+      "onet": "27-1011.00",
+      "functions": {
+        "visual-art": 3,
+        "ai-agents": 1
+      },
+      "skills": [
+        "art-direction"
+      ],
+      "origin": "suggested for 5 projects"
+    },
+    {
+      "id": "systems-designer",
+      "slot": "specialist",
+      "title": "RPG Systems Designer",
+      "onet": "15-1255.01",
+      "functions": {
+        "game-design": 3,
+        "research-science": 1
+      },
+      "skills": [
+        "draft-docs"
+      ],
+      "origin": "suggested for 4 projects (tabletop rules, combat systems, simulation)"
+    },
+    {
+      "id": "historical-researcher",
+      "slot": "specialist",
+      "title": "Historical Researcher",
+      "onet": "19-3093.00",
+      "functions": {
+        "research-science": 2,
+        "narrative": 2
+      },
+      "skills": [
+        "web-research",
+        "read-sources"
+      ],
+      "origin": "suggested for 2 projects"
+    },
+    {
+      "id": "release-engineer",
+      "slot": "specialist",
+      "title": "Release & Packaging Engineer",
+      "onet": "15-1252.00",
+      "functions": {
+        "devops-infra": 2,
+        "qa-review": 2,
+        "software-engineering": 1
+      },
+      "skills": [
+        "code"
+      ],
+      "origin": "suggested for 3 projects"
+    },
+    {
+      "id": "ui-engineer",
+      "slot": "specialist",
+      "title": "UI Engineer",
+      "onet": "15-1255.00",
+      "functions": {
+        "game-engineering": 2,
+        "visual-art": 2
+      },
+      "skills": [
+        "code",
+        "unity-toolkit"
+      ],
+      "origin": "suggested for 3 projects (Unity UI, HUD and menus)"
+    },
+    {
+      "id": "animator",
+      "slot": "specialist",
+      "title": "Animator",
+      "onet": "27-1014.00",
+      "functions": {
+        "animation": 3,
+        "game-design": 1
+      },
+      "skills": [
+        "blender-pipeline"
+      ],
+      "origin": "suggested for 4 projects (combat choreography, rigging, Live2D)"
+    },
+    {
+      "id": "vfx-artist",
+      "slot": "specialist",
+      "title": "VFX Artist",
+      "onet": "27-1014.00",
+      "functions": {
+        "3d-art": 2,
+        "animation": 2,
+        "game-engineering": 1
+      },
+      "skills": [
+        "unity-toolkit"
+      ],
+      "origin": "suggested for The_Mall"
+    },
+    {
+      "id": "performance-engineer",
+      "slot": "specialist",
+      "title": "Performance Engineer",
+      "onet": "15-1253.00",
+      "functions": {
+        "game-engineering": 2,
+        "qa-review": 2
+      },
+      "skills": [
+        "code",
+        "unity-toolkit"
+      ],
+      "origin": "suggested for 4 projects"
+    },
+    {
+      "id": "security-engineer",
+      "slot": "specialist",
+      "title": "Security & Deception Engineer",
+      "onet": "15-1212.00",
+      "functions": {
+        "software-engineering": 2,
+        "devops-infra": 2,
+        "research-science": 1
+      },
+      "skills": [
+        "code",
+        "server-admin"
+      ],
+      "origin": "suggested for White Noise"
+    },
+    {
+      "id": "community-manager",
+      "slot": "specialist",
+      "title": "Community Manager",
+      "onet": "27-3031.00",
+      "functions": {
+        "marketing": 3,
+        "business-ops": 1
+      },
+      "skills": [
+        "draft-docs"
+      ],
+      "origin": "suggested for WoW AddOns"
     }
   ]
 }

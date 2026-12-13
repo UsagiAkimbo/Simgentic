@@ -63,7 +63,7 @@ namespace Simgentic.EditorTools
                 var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
                 if (mat == null || mat.shader == null) continue;
                 string sh = mat.shader.name;
-                if (sh != "Standard" && sh != "Standard (Specular setup)") { skipped++; continue; }
+                if (sh != "Standard" && sh != "Standard (Specular setup)" && sh != "Legacy Shaders/Diffuse") { skipped++; continue; }
                 var tex = mat.HasProperty("_MainTex") ? mat.GetTexture("_MainTex") : null;
                 var col = mat.HasProperty("_Color") ? mat.GetColor("_Color") : Color.white;
                 Undo.RecordObject(mat, "Convert material to URP");
@@ -146,10 +146,13 @@ namespace Simgentic.EditorTools
         {
             string req = Path.Combine(PreviewDir, "profile_request.txt");
             if (!File.Exists(req)) { Debug.LogError("[Simgentic] Missing " + req); return; }
-            string prefabPath = File.ReadAllText(req).Trim();
+            var lines = File.ReadAllLines(req);
+            string prefabPath = lines.Length > 0 ? lines[0].Trim() : "";
+            // Optional second line: slice height in metres (default 2).
+            float step = lines.Length > 1 && float.TryParse(lines[1].Trim(), System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out var st) && st > 0f ? st : 2f;
             var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(prefabPath);
             if (prefab == null) { Debug.LogError("[Simgentic] Not a prefab: " + prefabPath); return; }
-            const float step = 2f;
             var slices = new System.Collections.Generic.SortedDictionary<int, Vector4>(); // minX,maxX,minZ,maxZ
             var root = prefab.transform;
             foreach (var mf in prefab.GetComponentsInChildren<MeshFilter>())
@@ -166,7 +169,7 @@ namespace Simgentic.EditorTools
             }
             var sb = new StringBuilder("y_from\tmin_x\tmax_x\tmin_z\tmax_z\n");
             foreach (var kv in slices)
-                sb.Append($"{kv.Key * step:F0}\t{kv.Value.x:F2}\t{kv.Value.y:F2}\t{kv.Value.z:F2}\t{kv.Value.w:F2}\n");
+                sb.Append($"{kv.Key * step:F2}\t{kv.Value.x:F2}\t{kv.Value.y:F2}\t{kv.Value.z:F2}\t{kv.Value.w:F2}\n");
             File.WriteAllText(Path.Combine(PreviewDir, "profile.tsv"), sb.ToString());
             Debug.Log($"[Simgentic] Mesh profile of {prefab.name}: {slices.Count} slices");
         }

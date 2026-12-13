@@ -21,7 +21,7 @@ public class TowerFloors : MonoBehaviour
 {
     // ---- Manifest contract (JsonUtility; mirrors scripts/import-claude-export.mjs) ------------
 
-    [Serializable] public class CityManifest { public int version; public Tower tower; public Agency[] agencies; }
+    [Serializable] public class CityManifest { public int version; public Tower tower; public Agency[] agencies; public ObjectDef[] objects; }
     [Serializable] public class Tower { public Floor[] floors; public Penthouse penthouse; }
     [Serializable] public class Penthouse { public int memoryFiles; }
     [Serializable]
@@ -37,6 +37,28 @@ public class TowerFloors : MonoBehaviour
         public int chats;
         public bool hasInstructions;
         public bool active;
+        // Agency (scripts/plan-agencies.mjs)
+        public string firm;
+        public string firmType;
+        public string industryId;
+        public string irsCode;
+        public Seat[] roster;
+
+        public Seat SeatFor(string slot)
+        {
+            if (roster == null) return null;
+            foreach (var s in roster) if (s.slot == slot) return s;
+            return null;
+        }
+    }
+    [Serializable] public class Seat { public string slot; public string roleId; public string title; public string station; public string[] skills; }
+    [Serializable] public class ObjectDef { public string id; public string label; public string scope; public string opens; public string description; }
+
+    public ObjectDef FindObject(string id)
+    {
+        if (Manifest?.objects == null) return null;
+        foreach (var o in Manifest.objects) if (o.id == id) return o;
+        return null;
     }
     [Serializable] public class Agency { public string projectId; public int floor; public Chat[] chats; }
     [Serializable] public class Chat { public string id; public string title; public string createdAt; public string updatedAt; public int messages; }

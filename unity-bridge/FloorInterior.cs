@@ -16,6 +16,19 @@ public class FloorInterior : MonoBehaviour
     [SerializeField] TMP_Text signMeta;    // floor number and counts
     [SerializeField] Transform cameraPose; // where the camera sits when this floor is open
 
+    [System.Serializable]
+    public class SeatView
+    {
+        public string slot;          // lead, researcher, specialist, specialist2, reviewer, archivist
+        public GameObject root;      // the agent figure + nameplate
+        public TMP_Text nameplate;
+        public Renderer body;        // tinted per slot
+    }
+    [SerializeField] SeatView[] seats;
+
+    static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+    MaterialPropertyBlock mpb;
+
     public Transform CameraPose => cameraPose;
     public TowerFloors.Floor Current { get; private set; }
 
@@ -24,6 +37,41 @@ public class FloorInterior : MonoBehaviour
         Current = f;
         if (signTitle != null) signTitle.text = f != null ? f.name : "";
         if (signMeta != null) signMeta.text = f != null ? Describe(f) : "";
+        FillSeats(f);
+    }
+
+    // Seat the floor's Agency: each roster entry gets its station's agent and nameplate; a slot
+    // with nobody assigned is hidden.
+    void FillSeats(TowerFloors.Floor f)
+    {
+        if (seats == null) return;
+        mpb ??= new MaterialPropertyBlock();
+        foreach (var s in seats)
+        {
+            var seat = f?.SeatFor(s.slot);
+            if (s.root != null) s.root.SetActive(seat != null);
+            if (seat == null) continue;
+            if (s.nameplate != null) s.nameplate.text = seat.title;
+            if (s.body != null)
+            {
+                mpb.SetColor(BaseColorId, SlotColor(s.slot));
+                s.body.SetPropertyBlock(mpb);
+            }
+        }
+    }
+
+    public static Color SlotColor(string slot)
+    {
+        switch (slot)
+        {
+            case "lead": return new Color(0.95f, 0.70f, 0.25f);       // amber
+            case "researcher": return new Color(0.35f, 0.75f, 0.95f); // sky
+            case "specialist": return new Color(0.45f, 0.85f, 0.45f); // green
+            case "specialist2": return new Color(0.35f, 0.70f, 0.40f);
+            case "reviewer": return new Color(0.90f, 0.40f, 0.45f);   // red
+            case "archivist": return new Color(0.70f, 0.55f, 0.90f);  // violet
+            default: return Color.gray;
+        }
     }
 
     public static string Describe(TowerFloors.Floor f)
@@ -31,6 +79,7 @@ public class FloorInterior : MonoBehaviour
         string Plural(int n, string one) => n == 1 ? $"1 {one}" : $"{n} {one}s";
         string since = !string.IsNullOrEmpty(f.createdAt) && f.createdAt.Length >= 10 ? f.createdAt.Substring(0, 10) : "";
         string status = f.active ? "" : " · empty";
-        return $"Floor {f.floor} · since {since} · {Plural(f.docs, "doc")} · {Plural(f.memoryFiles, "memory file")} · {Plural(f.chats, "chat")}{status}";
+        string firm = string.IsNullOrEmpty(f.firm) ? "" : $"{f.firm} · ";
+        return $"{firm}Floor {f.floor} · since {since} · {Plural(f.docs, "doc")} · {Plural(f.memoryFiles, "memory file")} · {Plural(f.chats, "chat")}{status}";
     }
 }

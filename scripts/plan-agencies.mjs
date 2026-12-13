@@ -38,6 +38,9 @@ const T = (f) => JSON.parse(fs.readFileSync(path.join(templatesDir, f), "utf8"))
 const { functions } = T("functions.json");
 const { roles, slots } = T("roles.json");
 const { industries, staffingCode } = T("industries.json");
+const { skills: skillDefs } = T("skills.json");
+const { objects: objectDefs } = T("objects.json");
+const skillLabel = new Map(skillDefs.map((k) => [k.id, k.label]));
 const roleById = new Map(roles.map((r) => [r.id, r]));
 
 const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
@@ -139,7 +142,10 @@ for (const floor of manifest.tower.floors) {
   const r = chosen.roster;
   const seat = (slot, role, title) => {
     const tpl = roleById.get(role);
-    return { slot, roleId: role, title: title ?? tpl.title, station: slots[slot].station, onet: tpl.onet ?? "" };
+    return {
+      slot, roleId: role, title: title ?? tpl.title, station: slots[slot].station, onet: tpl.onet ?? "",
+      skills: (tpl.skills ?? []).map((k) => skillLabel.get(k) ?? k),
+    };
   };
   const aiSpecialists = (ai?.specialists ?? []).filter((id) => roleById.has(id));
   const specialists = aiSpecialists.length
@@ -189,8 +195,11 @@ for (const floor of manifest.tower.floors) {
   floor.firmType = chosen.firmType;
   floor.industryId = chosen.id;
   floor.irsCode = chosen.irs.code;
-  floor.roster = roster.map(({ slot, roleId, title, station }) => ({ slot, roleId, title, station }));
+  floor.roster = roster.map(({ slot, roleId, title, station, skills }) => ({ slot, roleId, title, station, skills }));
 }
+
+// What tapping an office object shows, for Unity (templates/objects.json).
+manifest.objects = objectDefs.map(({ id, label, scope, opens, description }) => ({ id, label, scope, opens, description }));
 
 fs.writeFileSync(outPath, JSON.stringify({ version: 1, generatedAt: new Date().toISOString(), plans }, null, 2));
 fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2));
