@@ -1,0 +1,162 @@
+{
+  "version": 1,
+  "objects": [
+    {
+      "id": "inbox",
+      "label": "In tray",
+      "scope": "desk",
+      "kit": [
+        "SO_PaperTray_01"
+      ],
+      "opens": "tasks",
+      "description": "Briefs and tasks waiting for this agent. Dropping a brief here starts the pipeline."
+    },
+    {
+      "id": "outbox",
+      "label": "Out tray",
+      "scope": "desk",
+      "kit": [
+        "SO_PaperTray_02"
+      ],
+      "opens": "deliverables",
+      "description": "What this agent has finished: artifacts and files, newest first."
+    },
+    {
+      "id": "computer",
+      "label": "Computer",
+      "scope": "desk",
+      "kit": [
+        "SO_Monitor_01",
+        "SO_Monitor_02",
+        "SO_Laptop",
+        "SO_Keyboard_01"
+      ],
+      "opens": "skills",
+      "description": "The agent's skills and tools, and what each one last did."
+    },
+    {
+      "id": "telephone",
+      "label": "Telephone",
+      "scope": "desk",
+      "kit": [
+        "SO_Deskphone_01"
+      ],
+      "opens": "connectors",
+      "description": "Connectors and plugins the agent can call out to (MCP servers, Higgsfield, Streamlabs...)."
+    },
+    {
+      "id": "file-box",
+      "label": "Files",
+      "scope": "desk",
+      "kit": [
+        "SO_Boxfile_01",
+        "SO_FileBox_01"
+      ],
+      "opens": "role-docs",
+      "description": "Reference documents for this role: its method pack and checks."
+    },
+    {
+      "id": "notepad",
+      "label": "Notepad",
+      "scope": "desk",
+      "kit": [
+        "SO_Notepad_01",
+        "SO_StickyNotesPack_01"
+      ],
+      "opens": "memory",
+      "description": "What this agent remembers about the project."
+    },
+    {
+      "id": "calendar",
+      "label": "Calendar",
+      "scope": "desk",
+      "kit": [
+        "SO_Calendar"
+      ],
+      "opens": "routines",
+      "description": "Scheduled routines and recurring tasks."
+    },
+    {
+      "id": "nameplate",
+      "label": "Nameplate",
+      "scope": "desk",
+      "kit": [],
+      "opens": "role-card",
+      "description": "The agent's role card: title, industry, skills, trust rung."
+    },
+    {
+      "id": "whiteboard",
+      "label": "Whiteboard",
+      "scope": "office",
+      "kit": [
+        "SO_Whiteboard"
+      ],
+      "opens": "premise",
+      "description": "The premise check: the current brief, its assumptions and any flagged flaws."
+    },
+    {
+      "id": "pinboard",
+      "label": "Pinboard",
+      "scope": "office",
+      "kit": [
+        "SO_Pinboard_01"
+      ],
+      "opens": "instructions",
+      "description": "The project's instructions, pinned for every agent."
+    },
+    {
+      "id": "meeting-room",
+      "label": "Meeting room",
+      "scope": "office",
+      "kit": [
+        "SO_TablePreset_01"
+      ],
+      "opens": "review",
+      "description": "Independent review: what the judge checked and what passed or failed."
+    },
+    {
+      "id": "file-room",
+      "label": "File / server room",
+      "scope": "office",
+      "kit": [
+        "SO_FileCabinet_01",
+        "SO_Shelf_01",
+        "SO_ComputerTower"
+      ],
+      "opens": "knowledge",
+      "description": "The project's knowledge docs and memory store."
+    },
+    {
+      "id": "photocopier",
+      "label": "Photocopier",
+      "scope": "office",
+      "kit": [
+        "SO_Photocopier"
+      ],
+      "opens": "exports",
+      "description": "Export and share finished work (artifacts, files)."
+    },
+    {
+      "id": "elevator",
+      "label": "Elevator",
+      "scope": "office",
+      "kit": [
+        "SO_Wall_Elevator"
+      ],
+      "opens": "navigation",
+      "description": "Back to the city, or another floor."
+    },
+    {
+      "id": "break-room",
+      "label": "Break room",
+      "scope": "office",
+      "kit": [
+        "SO_WaterCooler_01",
+        "SO_Couch_01",
+        "SO_Coffeetable_01"
+      ],
+      "opens": "reserved",
+      "description": "Reserved. Mr. Pena has plans."
+    }
+  ]
+}

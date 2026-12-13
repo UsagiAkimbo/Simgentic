@@ -1,0 +1,140 @@
+{
+  "version": 1,
+  "skills": [
+    {
+      "id": "web-research",
+      "label": "Web research",
+      "kind": "tool",
+      "backing": "web_search",
+      "functions": [
+        "research-science",
+        "marketing",
+        "game-design",
+        "business-ops"
+      ]
+    },
+    {
+      "id": "read-sources",
+      "label": "Read and cite sources",
+      "kind": "tool",
+      "backing": "web_fetch (planned)",
+      "functions": [
+        "research-science",
+        "writing",
+        "qa-review"
+      ]
+    },
+    {
+      "id": "draft-docs",
+      "label": "Draft documents",
+      "kind": "artifact",
+      "backing": "planned",
+      "functions": [
+        "writing",
+        "narrative",
+        "business-ops",
+        "product-management"
+      ]
+    },
+    {
+      "id": "code",
+      "label": "Write and run code",
+      "kind": "tool",
+      "backing": "code_execution (planned)",
+      "functions": [
+        "software-engineering",
+        "game-engineering",
+        "ai-agents",
+        "modding"
+      ]
+    },
+    {
+      "id": "unity-toolkit",
+      "label": "Unity toolkit",
+      "kind": "plugin",
+      "backing": "unity-toolkit plugin (planned)",
+      "functions": [
+        "game-engineering"
+      ]
+    },
+    {
+      "id": "blender-pipeline",
+      "label": "Blender asset pipeline",
+      "kind": "plugin",
+      "backing": "blender-rig-converter plugin (planned)",
+      "functions": [
+        "3d-art",
+        "animation"
+      ]
+    },
+    {
+      "id": "art-direction",
+      "label": "Art direction and image generation",
+      "kind": "plugin",
+      "backing": "Higgsfield connector (planned)",
+      "functions": [
+        "visual-art",
+        "marketing"
+      ]
+    },
+    {
+      "id": "music-generation",
+      "label": "Music generation",
+      "kind": "connector",
+      "backing": "planned",
+      "functions": [
+        "audio-music"
+      ]
+    },
+    {
+      "id": "stream-ops",
+      "label": "Stream operations",
+      "kind": "connector",
+      "backing": "Streamlabs API (planned)",
+      "functions": [
+        "broadcast-streaming"
+      ]
+    },
+    {
+      "id": "server-admin",
+      "label": "Server and OS administration",
+      "kind": "tool",
+      "backing": "planned",
+      "functions": [
+        "devops-infra"
+      ]
+    },
+    {
+      "id": "memory",
+      "label": "Project memory",
+      "kind": "memory",
+      "backing": "project memory files",
+      "functions": []
+    },
+    {
+      "id": "knowledge",
+      "label": "Project knowledge docs",
+      "kind": "docs",
+      "backing": "project knowledge docs",
+      "functions": []
+    },
+    {
+      "id": "review-judge",
+      "label": "Independent review (judge)",
+      "kind": "pipeline",
+      "backing": "fresh-context Claude judge",
+      "functions": [
+        "qa-review"
+      ]
+    },
+    {
+      "id": "plan-and-scope",
+      "label": "Brief, restate and scope",
+      "kind": "pipeline",
+      "backing": "pipeline Brief/Restate stages",
+      "functions": [
+        "product-management"
+      ]
+    }
+  ]
+}

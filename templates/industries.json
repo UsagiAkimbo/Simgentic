@@ -1,0 +1,489 @@
+{
+  "version": 1,
+  "source": "IRS Instructions for Schedule C (Form 1040) (2026), Principal Business or Professional Activity Codes. Labels condensed.",
+  "staffingCode": {
+    "code": "561300",
+    "label": "Employment services"
+  },
+  "industries": [
+    {
+      "id": "game-studio",
+      "firmType": "Game Development Studio",
+      "irs": {
+        "code": "513000",
+        "label": "Publishing industries"
+      },
+      "namePattern": "{name} Studios",
+      "signals": {
+        "game-design": 3,
+        "game-engineering": 3,
+        "3d-art": 1,
+        "animation": 1,
+        "narrative": 1
+      },
+      "roster": {
+        "lead": {
+          "role": "engagement-lead",
+          "title": "Executive Producer"
+        },
+        "researcher": {
+          "role": "research-analyst",
+          "title": "Design Researcher"
+        },
+        "specialists": [
+          "game-designer",
+          "gameplay-engineer",
+          "technical-artist",
+          "narrative-writer"
+        ],
+        "reviewer": {
+          "role": "quality-reviewer",
+          "title": "QA Lead"
+        },
+        "archivist": {
+          "role": "archivist",
+          "title": "Lore Keeper"
+        }
+      }
+    },
+    {
+      "id": "mod-liveops",
+      "firmType": "Mod & Live-Ops Studio",
+      "irs": {
+        "code": "541510",
+        "label": "Computer systems design"
+      },
+      "namePattern": "{name} Mod Works",
+      "signals": {
+        "modding": 4,
+        "game-engineering": 1,
+        "devops-infra": 1
+      },
+      "roster": {
+        "lead": {
+          "role": "engagement-lead",
+          "title": "Live-Ops Producer"
+        },
+        "researcher": {
+          "role": "research-analyst",
+          "title": "Patch Analyst"
+        },
+        "specialists": [
+          "mod-developer",
+          "systems-administrator",
+          "software-engineer"
+        ],
+        "reviewer": {
+          "role": "quality-reviewer",
+          "title": "Compatibility Tester"
+        },
+        "archivist": {
+          "role": "archivist",
+          "title": "Build Librarian"
+        }
+      }
+    },
+    {
+      "id": "dev-tools",
+      "firmType": "Developer Tools & AI Engineering Firm",
+      "irs": {
+        "code": "541510",
+        "label": "Computer systems design"
+      },
+      "namePattern": "{name} Engineering",
+      "signals": {
+        "software-engineering": 3,
+        "ai-agents": 3,
+        "game-engineering": 1,
+        "3d-art": 1
+      },
+      "roster": {
+        "lead": {
+          "role": "engagement-lead",
+          "title": "Technical Program Manager"
+        },
+        "researcher": {
+          "role": "research-analyst",
+          "title": "Solutions Researcher"
+        },
+        "specialists": [
+          "ai-engineer",
+          "software-engineer",
+          "gameplay-engineer",
+          "technical-artist"
+        ],
+        "reviewer": {
+          "role": "quality-reviewer",
+          "title": "Code Reviewer"
+        },
+        "archivist": {
+          "role": "archivist",
+          "title": "Documentation Lead"
+        }
+      }
+    },
+    {
+      "id": "creative-agency",
+      "firmType": "Art & Creative Direction Agency",
+      "irs": {
+        "code": "541400",
+        "label": "Specialized design services"
+      },
+      "namePattern": "{name} Creative",
+      "signals": {
+        "visual-art": 4,
+        "3d-art": 1,
+        "animation": 1,
+        "marketing": 1
+      },
+      "roster": {
+        "lead": {
+          "role": "engagement-lead",
+          "title": "Creative Producer"
+        },
+        "researcher": {
+          "role": "research-analyst",
+          "title": "Reference Researcher"
+        },
+        "specialists": [
+          "art-director",
+          "technical-artist",
+          "marketing-strategist"
+        ],
+        "reviewer": {
+          "role": "quality-reviewer",
+          "title": "Style Reviewer"
+        },
+        "archivist": {
+          "role": "archivist",
+          "title": "Asset Librarian"
+        }
+      }
+    },
+    {
+      "id": "publishing-house",
+      "firmType": "Publishing & Story Development House",
+      "irs": {
+        "code": "513000",
+        "label": "Publishing industries"
+      },
+      "namePattern": "{name} Press",
+      "signals": {
+        "narrative": 4,
+        "writing": 3,
+        "visual-art": 1
+      },
+      "roster": {
+        "lead": {
+          "role": "engagement-lead",
+          "title": "Managing Editor"
+        },
+        "researcher": {
+          "role": "research-analyst",
+          "title": "Story Researcher"
+        },
+        "specialists": [
+          "narrative-writer",
+          "editor",
+          "art-director"
+        ],
+        "reviewer": {
+          "role": "quality-reviewer",
+          "title": "Continuity Editor"
+        },
+        "archivist": {
+          "role": "archivist",
+          "title": "Canon Keeper"
+        }
+      }
+    },
+    {
+      "id": "music-house",
+      "firmType": "Music & Audio Production House",
+      "irs": {
+        "code": "512200",
+        "label": "Sound recording industries"
+      },
+      "namePattern": "{name} Records",
+      "signals": {
+        "audio-music": 4,
+        "writing": 1
+      },
+      "roster": {
+        "lead": {
+          "role": "engagement-lead",
+          "title": "Executive Producer"
+        },
+        "researcher": {
+          "role": "research-analyst",
+          "title": "A&R Researcher"
+        },
+        "specialists": [
+          "music-producer",
+          "editor",
+          "software-engineer"
+        ],
+        "reviewer": {
+          "role": "quality-reviewer",
+          "title": "Mastering Reviewer"
+        },
+        "archivist": {
+          "role": "archivist",
+          "title": "Catalog Manager"
+        }
+      }
+    },
+    {
+      "id": "broadcast-studio",
+      "firmType": "Broadcast & Streaming Production Company",
+      "irs": {
+        "code": "516000",
+        "label": "Broadcasting and content providers"
+      },
+      "namePattern": "{name} Broadcasting",
+      "signals": {
+        "broadcast-streaming": 4,
+        "marketing": 1,
+        "software-engineering": 1
+      },
+      "roster": {
+        "lead": {
+          "role": "engagement-lead",
+          "title": "Showrunner"
+        },
+        "researcher": {
+          "role": "research-analyst",
+          "title": "Audience Analyst"
+        },
+        "specialists": [
+          "stream-producer",
+          "software-engineer",
+          "art-director"
+        ],
+        "reviewer": {
+          "role": "quality-reviewer",
+          "title": "Broadcast QC"
+        },
+        "archivist": {
+          "role": "archivist",
+          "title": "Media Librarian"
+        }
+      }
+    },
+    {
+      "id": "research-lab",
+      "firmType": "Research & Theory Lab",
+      "irs": {
+        "code": "541700",
+        "label": "Scientific research and development"
+      },
+      "namePattern": "{name} Lab",
+      "signals": {
+        "research-science": 4,
+        "education": 1,
+        "writing": 1
+      },
+      "roster": {
+        "lead": {
+          "role": "engagement-lead",
+          "title": "Principal Investigator"
+        },
+        "researcher": {
+          "role": "research-analyst",
+          "title": "Literature Analyst"
+        },
+        "specialists": [
+          "research-scientist",
+          "editor",
+          "software-engineer"
+        ],
+        "reviewer": {
+          "role": "quality-reviewer",
+          "title": "Peer Reviewer"
+        },
+        "archivist": {
+          "role": "archivist",
+          "title": "Lab Archivist"
+        }
+      }
+    },
+    {
+      "id": "infra-services",
+      "firmType": "Systems & Hosting Services",
+      "irs": {
+        "code": "518210",
+        "label": "Computing infrastructure and web hosting"
+      },
+      "namePattern": "{name} Systems",
+      "signals": {
+        "devops-infra": 4,
+        "software-engineering": 1
+      },
+      "roster": {
+        "lead": {
+          "role": "engagement-lead",
+          "title": "Service Manager"
+        },
+        "researcher": {
+          "role": "research-analyst",
+          "title": "Diagnostics Analyst"
+        },
+        "specialists": [
+          "systems-administrator",
+          "software-engineer"
+        ],
+        "reviewer": {
+          "role": "quality-reviewer",
+          "title": "Change Reviewer"
+        },
+        "archivist": {
+          "role": "archivist",
+          "title": "Runbook Keeper"
+        }
+      }
+    },
+    {
+      "id": "marketing-agency",
+      "firmType": "Marketing & Community Agency",
+      "irs": {
+        "code": "541800",
+        "label": "Advertising, public relations"
+      },
+      "namePattern": "{name} Media",
+      "signals": {
+        "marketing": 4,
+        "visual-art": 1,
+        "writing": 1
+      },
+      "roster": {
+        "lead": {
+          "role": "engagement-lead",
+          "title": "Account Director"
+        },
+        "researcher": {
+          "role": "research-analyst",
+          "title": "Market Researcher"
+        },
+        "specialists": [
+          "marketing-strategist",
+          "art-director",
+          "editor"
+        ],
+        "reviewer": {
+          "role": "quality-reviewer",
+          "title": "Brand Reviewer"
+        },
+        "archivist": {
+          "role": "archivist",
+          "title": "Campaign Archivist"
+        }
+      }
+    },
+    {
+      "id": "grow-consultancy",
+      "firmType": "Horticulture Consultancy",
+      "irs": {
+        "code": "115110",
+        "label": "Support activities for crop production"
+      },
+      "namePattern": "{name} Growers",
+      "signals": {
+        "horticulture": 4
+      },
+      "roster": {
+        "lead": {
+          "role": "engagement-lead",
+          "title": "Grow Manager"
+        },
+        "researcher": {
+          "role": "research-analyst",
+          "title": "Crop Researcher"
+        },
+        "specialists": [
+          "grow-technician",
+          "business-consultant"
+        ],
+        "reviewer": {
+          "role": "quality-reviewer",
+          "title": "Yield Auditor"
+        },
+        "archivist": {
+          "role": "archivist",
+          "title": "Grow Log Keeper"
+        }
+      }
+    },
+    {
+      "id": "learning-studio",
+      "firmType": "Learning & Training Studio",
+      "irs": {
+        "code": "611000",
+        "label": "Educational services"
+      },
+      "namePattern": "{name} Academy",
+      "signals": {
+        "education": 4,
+        "writing": 1
+      },
+      "roster": {
+        "lead": {
+          "role": "engagement-lead",
+          "title": "Program Director"
+        },
+        "researcher": {
+          "role": "research-analyst",
+          "title": "Curriculum Researcher"
+        },
+        "specialists": [
+          "instructional-designer",
+          "editor"
+        ],
+        "reviewer": {
+          "role": "quality-reviewer",
+          "title": "Learning Reviewer"
+        },
+        "archivist": {
+          "role": "archivist",
+          "title": "Course Librarian"
+        }
+      }
+    },
+    {
+      "id": "management-consulting",
+      "firmType": "Management Consulting Firm",
+      "irs": {
+        "code": "541600",
+        "label": "Management, scientific, and technical consulting"
+      },
+      "namePattern": "{name} Partners",
+      "fallback": true,
+      "signals": {
+        "business-ops": 3,
+        "product-management": 2
+      },
+      "roster": {
+        "lead": {
+          "role": "engagement-lead",
+          "title": "Engagement Partner"
+        },
+        "researcher": {
+          "role": "research-analyst",
+          "title": "Analyst"
+        },
+        "specialists": [
+          "business-consultant",
+          "marketing-strategist",
+          "software-engineer"
+        ],
+        "reviewer": {
+          "role": "quality-reviewer",
+          "title": "Quality Partner"
+        },
+        "archivist": {
+          "role": "archivist",
+          "title": "Records Manager"
+        }
+      }
+    }
+  ]
+}

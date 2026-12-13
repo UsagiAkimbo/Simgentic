@@ -1,0 +1,419 @@
+{
+  "version": 1,
+  "note": "Starter taxonomy. Add keywords freely; the planner weighs project name x3, description/instructions x2, the rest x1.",
+  "functions": [
+    {
+      "id": "game-design",
+      "label": "Game design",
+      "keywords": [
+        "game",
+        "gameplay",
+        "level",
+        "quest",
+        "npc",
+        "player",
+        "mechanic",
+        "mechanics",
+        "combat",
+        "rpg",
+        "mmo",
+        "mmorpg",
+        "boss",
+        "loot",
+        "inventory",
+        "hud",
+        "balance",
+        "playtest",
+        "campaign"
+      ]
+    },
+    {
+      "id": "game-engineering",
+      "label": "Game engineering",
+      "keywords": [
+        "unity",
+        "unreal",
+        "godot",
+        "c#",
+        "monobehaviour",
+        "prefab",
+        "scene",
+        "shader",
+        "urp",
+        "hdrp",
+        "webgl",
+        "netcode",
+        "physics",
+        "animator",
+        "navmesh",
+        "gameobject"
+      ]
+    },
+    {
+      "id": "3d-art",
+      "label": "3D art and assets",
+      "keywords": [
+        "blender",
+        "mesh",
+        "rig",
+        "rigging",
+        "texture",
+        "uv",
+        "model",
+        "modeling",
+        "fbx",
+        "glb",
+        "gltf",
+        "sculpt",
+        "lod",
+        "retopo",
+        "material"
+      ]
+    },
+    {
+      "id": "animation",
+      "label": "Animation",
+      "keywords": [
+        "animation",
+        "animate",
+        "mocap",
+        "keyframe",
+        "retarget",
+        "walk cycle",
+        "idle",
+        "rigged",
+        "timeline",
+        "cutscene"
+      ]
+    },
+    {
+      "id": "visual-art",
+      "label": "Visual art and design",
+      "keywords": [
+        "art",
+        "concept art",
+        "illustration",
+        "character design",
+        "key art",
+        "logo",
+        "brand",
+        "palette",
+        "style guide",
+        "art bible",
+        "poster",
+        "comic",
+        "manga",
+        "panel",
+        "sprite",
+        "image",
+        "higgsfield"
+      ]
+    },
+    {
+      "id": "narrative",
+      "label": "Story and worldbuilding",
+      "keywords": [
+        "story",
+        "lore",
+        "character",
+        "characters",
+        "plot",
+        "chapter",
+        "episode",
+        "script",
+        "screenplay",
+        "dialogue",
+        "worldbuilding",
+        "world",
+        "novel",
+        "fiction",
+        "fanfic",
+        "arc",
+        "villain",
+        "hero",
+        "canon"
+      ]
+    },
+    {
+      "id": "writing",
+      "label": "Writing and editing",
+      "keywords": [
+        "write",
+        "writing",
+        "essay",
+        "article",
+        "blog",
+        "copy",
+        "edit",
+        "editing",
+        "draft",
+        "prose",
+        "poem",
+        "lyrics",
+        "song",
+        "letter",
+        "proposal",
+        "manuscript"
+      ]
+    },
+    {
+      "id": "audio-music",
+      "label": "Music and audio",
+      "keywords": [
+        "music",
+        "song",
+        "suno",
+        "audio",
+        "sound",
+        "beat",
+        "track",
+        "album",
+        "vocals",
+        "mix",
+        "lyrics",
+        "soundtrack",
+        "white noise",
+        "voice"
+      ]
+    },
+    {
+      "id": "software-engineering",
+      "label": "Software engineering",
+      "keywords": [
+        "code",
+        "api",
+        "sdk",
+        "typescript",
+        "javascript",
+        "python",
+        "next.js",
+        "react",
+        "node",
+        "backend",
+        "frontend",
+        "repo",
+        "git",
+        "github",
+        "bug",
+        "refactor",
+        "test",
+        "plugin",
+        "cli",
+        "script",
+        "deploy",
+        "vercel"
+      ]
+    },
+    {
+      "id": "ai-agents",
+      "label": "AI agents and automation",
+      "keywords": [
+        "mcp",
+        "subagent",
+        "subagents",
+        "llm",
+        "agent sdk",
+        "multi-agent",
+        "agentic",
+        "tool use",
+        "autonomous agent",
+        "agent pipeline",
+        "orchestrator"
+      ],
+      "note": "Generic Claude words (claude, prompt, skill, agent, plugin) appear in every claude.ai project, so they are left out."
+    },
+    {
+      "id": "devops-infra",
+      "label": "Servers and infrastructure",
+      "keywords": [
+        "server",
+        "hosting",
+        "docker",
+        "linux",
+        "windows",
+        "powershell",
+        "ssh",
+        "dedicated server",
+        "network",
+        "driver",
+        "backup",
+        "termius",
+        "operating system",
+        "bios",
+        "hardware",
+        "diagnose"
+      ]
+    },
+    {
+      "id": "broadcast-streaming",
+      "label": "Streaming and broadcast",
+      "keywords": [
+        "stream",
+        "streaming",
+        "streamer",
+        "twitch",
+        "youtube",
+        "obs",
+        "streamlabs",
+        "vtuber",
+        "live2d",
+        "overlay",
+        "alerts",
+        "broadcast",
+        "chat",
+        "steamlabs",
+        "vtuber app",
+        "live stream"
+      ]
+    },
+    {
+      "id": "modding",
+      "label": "Game modding",
+      "keywords": [
+        "mod",
+        "mods",
+        "modding",
+        "addon",
+        "addons",
+        "add-on",
+        "lua",
+        "wow",
+        "world of warcraft",
+        "cyberpunk",
+        "palworld",
+        "nexus",
+        "redmod",
+        "weakauras"
+      ]
+    },
+    {
+      "id": "research-science",
+      "label": "Research and theory",
+      "keywords": [
+        "theory",
+        "physics",
+        "torsion",
+        "cosmology",
+        "hypothesis",
+        "paper",
+        "equation",
+        "math",
+        "research",
+        "experiment",
+        "quantum",
+        "field",
+        "universe",
+        "multiverse"
+      ]
+    },
+    {
+      "id": "marketing",
+      "label": "Marketing and community",
+      "keywords": [
+        "marketing",
+        "social",
+        "post",
+        "tiktok",
+        "instagram",
+        "campaign",
+        "audience",
+        "brand",
+        "launch",
+        "community",
+        "ads",
+        "trailer",
+        "press",
+        "store page",
+        "steam"
+      ]
+    },
+    {
+      "id": "business-ops",
+      "label": "Business and operations",
+      "keywords": [
+        "business",
+        "plan",
+        "budget",
+        "pricing",
+        "invoice",
+        "client",
+        "contract",
+        "llc",
+        "revenue",
+        "customers",
+        "sales",
+        "finance",
+        "home purchase",
+        "mortgage"
+      ]
+    },
+    {
+      "id": "product-management",
+      "label": "Product and project management",
+      "keywords": [
+        "roadmap",
+        "sprint",
+        "milestone",
+        "backlog",
+        "scope",
+        "requirements",
+        "spec",
+        "priority",
+        "plan",
+        "stage",
+        "launch"
+      ]
+    },
+    {
+      "id": "qa-review",
+      "label": "Quality and review",
+      "keywords": [
+        "review",
+        "audit",
+        "verify",
+        "test",
+        "testing",
+        "qa",
+        "bug",
+        "checklist",
+        "lint",
+        "validate",
+        "critique"
+      ]
+    },
+    {
+      "id": "horticulture",
+      "label": "Growing and horticulture",
+      "keywords": [
+        "grow",
+        "grow room",
+        "plant",
+        "plants",
+        "seed",
+        "soil",
+        "hydroponic",
+        "nutrient",
+        "harvest",
+        "light cycle",
+        "humidity",
+        "garden"
+      ]
+    },
+    {
+      "id": "education",
+      "label": "Teaching and learning",
+      "keywords": [
+        "learn",
+        "lesson",
+        "teach",
+        "tutorial",
+        "course",
+        "explain",
+        "study",
+        "quiz",
+        "student",
+        "curriculum"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,332 @@
+{
+  "version": 1,
+  "slots": {
+    "lead": {
+      "label": "Engagement lead",
+      "station": "Station_Desk_1",
+      "stages": [
+        "brief",
+        "restate",
+        "approve"
+      ],
+      "note": "Owns the client relationship: takes the brief, restates it, asks for approval on one-way doors."
+    },
+    "researcher": {
+      "label": "Researcher / analyst",
+      "station": "Station_Desk_2",
+      "stages": [
+        "premise"
+      ],
+      "note": "Tests the premise against the method pack and the sources."
+    },
+    "specialist": {
+      "label": "Specialist",
+      "station": "Station_Desk_3",
+      "stages": [
+        "build"
+      ],
+      "note": "Does the core work of the industry. Firms may seat more than one."
+    },
+    "specialist2": {
+      "label": "Second specialist",
+      "station": "Station_Desk_4",
+      "stages": [
+        "build"
+      ],
+      "note": "A second build seat, filled by the next best-matching specialist role."
+    },
+    "reviewer": {
+      "label": "Reviewer",
+      "station": "Station_Review",
+      "stages": [
+        "verify"
+      ],
+      "note": "Sits in the meeting room. Runs the independent check; never sees the build conversation."
+    },
+    "archivist": {
+      "label": "Archivist",
+      "station": "FileRoom",
+      "stages": [
+        "done"
+      ],
+      "note": "Keeps the project's knowledge docs and memory; files every finished task."
+    }
+  },
+  "roles": [
+    {
+      "id": "engagement-lead",
+      "slot": "lead",
+      "title": "Engagement Lead",
+      "onet": "13-1082.00",
+      "functions": {
+        "product-management": 3,
+        "business-ops": 1
+      },
+      "skills": [
+        "plan-and-scope",
+        "memory"
+      ]
+    },
+    {
+      "id": "research-analyst",
+      "slot": "researcher",
+      "title": "Research Analyst",
+      "onet": "13-1161.00",
+      "functions": {
+        "research-science": 2,
+        "marketing": 1
+      },
+      "skills": [
+        "web-research",
+        "read-sources"
+      ]
+    },
+    {
+      "id": "quality-reviewer",
+      "slot": "reviewer",
+      "title": "Quality Reviewer",
+      "onet": "15-1253.00",
+      "functions": {
+        "qa-review": 3
+      },
+      "skills": [
+        "review-judge"
+      ]
+    },
+    {
+      "id": "archivist",
+      "slot": "archivist",
+      "title": "Archivist",
+      "onet": "25-4011.00",
+      "functions": {},
+      "skills": [
+        "knowledge",
+        "memory"
+      ]
+    },
+    {
+      "id": "game-designer",
+      "slot": "specialist",
+      "title": "Game Designer",
+      "onet": "15-1255.01",
+      "functions": {
+        "game-design": 3,
+        "narrative": 1
+      },
+      "skills": [
+        "draft-docs"
+      ]
+    },
+    {
+      "id": "gameplay-engineer",
+      "slot": "specialist",
+      "title": "Gameplay Engineer",
+      "onet": "15-1252.00",
+      "functions": {
+        "game-engineering": 3,
+        "software-engineering": 1
+      },
+      "skills": [
+        "code",
+        "unity-toolkit"
+      ]
+    },
+    {
+      "id": "technical-artist",
+      "slot": "specialist",
+      "title": "Technical Artist",
+      "onet": "27-1014.00",
+      "functions": {
+        "3d-art": 3,
+        "animation": 2
+      },
+      "skills": [
+        "blender-pipeline"
+      ]
+    },
+    {
+      "id": "art-director",
+      "slot": "specialist",
+      "title": "Art Director",
+      "onet": "27-1011.00",
+      "functions": {
+        "visual-art": 3,
+        "marketing": 1
+      },
+      "skills": [
+        "art-direction"
+      ]
+    },
+    {
+      "id": "narrative-writer",
+      "slot": "specialist",
+      "title": "Narrative Writer",
+      "onet": "27-3043.00",
+      "functions": {
+        "narrative": 3,
+        "writing": 2
+      },
+      "skills": [
+        "draft-docs"
+      ]
+    },
+    {
+      "id": "editor",
+      "slot": "specialist",
+      "title": "Editor",
+      "onet": "27-3041.00",
+      "functions": {
+        "writing": 3,
+        "qa-review": 1
+      },
+      "skills": [
+        "draft-docs"
+      ]
+    },
+    {
+      "id": "software-engineer",
+      "slot": "specialist",
+      "title": "Software Engineer",
+      "onet": "15-1252.00",
+      "functions": {
+        "software-engineering": 3,
+        "ai-agents": 1
+      },
+      "skills": [
+        "code"
+      ]
+    },
+    {
+      "id": "ai-engineer",
+      "slot": "specialist",
+      "title": "AI Agent Engineer",
+      "onet": "15-1252.00",
+      "functions": {
+        "ai-agents": 3,
+        "software-engineering": 2
+      },
+      "skills": [
+        "code",
+        "plan-and-scope"
+      ]
+    },
+    {
+      "id": "mod-developer",
+      "slot": "specialist",
+      "title": "Mod Developer",
+      "onet": "15-1252.00",
+      "functions": {
+        "modding": 3,
+        "software-engineering": 1
+      },
+      "skills": [
+        "code"
+      ]
+    },
+    {
+      "id": "systems-administrator",
+      "slot": "specialist",
+      "title": "Systems Administrator",
+      "onet": "15-1244.00",
+      "functions": {
+        "devops-infra": 3
+      },
+      "skills": [
+        "server-admin"
+      ]
+    },
+    {
+      "id": "music-producer",
+      "slot": "specialist",
+      "title": "Music Producer",
+      "onet": "27-2041.00",
+      "functions": {
+        "audio-music": 3,
+        "writing": 1
+      },
+      "skills": [
+        "music-generation"
+      ]
+    },
+    {
+      "id": "stream-producer",
+      "slot": "specialist",
+      "title": "Stream Producer",
+      "onet": "27-2012.00",
+      "functions": {
+        "broadcast-streaming": 3,
+        "marketing": 1
+      },
+      "skills": [
+        "stream-ops"
+      ]
+    },
+    {
+      "id": "research-scientist",
+      "slot": "specialist",
+      "title": "Research Scientist",
+      "onet": "19-2012.00",
+      "functions": {
+        "research-science": 3,
+        "education": 1
+      },
+      "skills": [
+        "web-research",
+        "read-sources",
+        "code"
+      ]
+    },
+    {
+      "id": "marketing-strategist",
+      "slot": "specialist",
+      "title": "Marketing Strategist",
+      "onet": "13-1161.00",
+      "functions": {
+        "marketing": 3
+      },
+      "skills": [
+        "web-research",
+        "draft-docs"
+      ]
+    },
+    {
+      "id": "grow-technician",
+      "slot": "specialist",
+      "title": "Grow Technician",
+      "onet": "19-4012.00",
+      "functions": {
+        "horticulture": 3
+      },
+      "skills": [
+        "web-research"
+      ]
+    },
+    {
+      "id": "instructional-designer",
+      "slot": "specialist",
+      "title": "Instructional Designer",
+      "onet": "25-9031.00",
+      "functions": {
+        "education": 3,
+        "writing": 1
+      },
+      "skills": [
+        "draft-docs"
+      ]
+    },
+    {
+      "id": "business-consultant",
+      "slot": "specialist",
+      "title": "Business Consultant",
+      "onet": "13-1111.00",
+      "functions": {
+        "business-ops": 3,
+        "product-management": 1
+      },
+      "skills": [
+        "web-research",
+        "draft-docs"
+      ]
+    }
+  ]
+}
