@@ -438,10 +438,11 @@ namespace Simgentic.EditorTools
             var map = Centered("MapPanel", root, new Vector2(760, 760));
             Label("Title", map, "Map", 44f, Ink, FontStyles.Bold, 0.06f, 0.86f, 0.80f, 0.97f);
             Pill("CloseButton", map, "×", 0.85f, 0.87f, 0.95f, 0.97f, HudLine, Ink);
-            Pill("Dist_Rooms", map, "Your rooms · single agents", 0.06f, 0.65f, 0.94f, 0.81f, HudLine, Ink, 30f);
-            Pill("Dist_HQ", map, "Projects Tower · your Agencies", 0.06f, 0.46f, 0.94f, 0.62f, HudLine, Ink, 30f);
-            Pill("Dist_Commerce", map, "Commerce district · your chats", 0.06f, 0.27f, 0.94f, 0.43f, HudLine, Ink, 30f);
-            Pill("Dist_Construction", map, "Construction site · Claude Code", 0.06f, 0.08f, 0.94f, 0.24f, HudLine, Ink, 30f);
+            Pill("Hire_Agent", map, "+ Hire an agent", 0.06f, 0.70f, 0.94f, 0.83f, new Color(0.27f, 0.78f, 0.98f), new Color(0.05f, 0.06f, 0.08f), 30f);
+            Pill("Dist_Rooms", map, "Your rooms · single agents", 0.06f, 0.54f, 0.94f, 0.67f, HudLine, Ink, 30f);
+            Pill("Dist_HQ", map, "Projects Tower · your Agencies", 0.06f, 0.38f, 0.94f, 0.51f, HudLine, Ink, 30f);
+            Pill("Dist_Commerce", map, "Commerce district · your chats", 0.06f, 0.22f, 0.94f, 0.35f, HudLine, Ink, 30f);
+            Pill("Dist_Construction", map, "Construction site · Claude Code", 0.06f, 0.06f, 0.94f, 0.19f, HudLine, Ink, 30f);
 
             // Pie menu: a full-screen catcher (tap outside closes) with options around a centre.
             var pie = Panel("PieMenu", root, 0f, 0f, 1f, 1f, new Color(0f, 0f, 0f, 0.18f));
@@ -468,7 +469,8 @@ namespace Simgentic.EditorTools
             Pill("Btn_Refresh", menu, "Refresh city data", 0.07f, 0.61f, 0.93f, 0.72f, HudLine, Ink);
             Pill("Btn_Help", menu, "How to play", 0.07f, 0.48f, 0.93f, 0.59f, HudLine, Ink);
             Pill("Btn_Classic", menu, "Agent room", 0.07f, 0.35f, 0.93f, 0.46f, HudLine, Ink);
-            var help = Label("Body", menu, HelpText, 22f, Quiet, FontStyles.Normal, 0.07f, 0.02f, 0.93f, 0.33f);
+            Pill("Btn_Life", menu, "Agent life & budget", 0.07f, 0.22f, 0.93f, 0.33f, HudLine, Ink);
+            var help = Label("Body", menu, HelpText, 22f, Quiet, FontStyles.Normal, 0.07f, 0.02f, 0.93f, 0.20f);
             help.alignment = TextAlignmentOptions.TopLeft;
             help.textWrappingMode = TextWrappingModes.Normal;
             help.overflowMode = TextOverflowModes.Truncate;

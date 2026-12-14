@@ -37,6 +37,9 @@ export type Task = {
   cost: Cost;
   stageMs: Partial<Record<Stage, number>>;
   error?: string;
+  /** Part of an Agency goal (lib/pipeline/agency.ts): the plan stands in for the restatement. */
+  goalId?: string;
+  autoConfirm?: boolean;
   createdAt: string;
   updatedAt: string;
 };
@@ -85,7 +88,7 @@ export async function listTasks(member: string, agentId?: string, limit = 30): P
   return all.filter((t) => !agentId || t.agentId === agentId).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, limit);
 }
 
-export function newTask(init: Pick<Task, "id" | "agentId" | "agentName" | "member" | "brief" | "rung">): Task {
+export function newTask(init: Pick<Task, "id" | "agentId" | "agentName" | "member" | "brief" | "rung"> & Partial<Pick<Task, "goalId" | "autoConfirm">>): Task {
   const now = new Date().toISOString();
   return { ...init, path: "full", stage: "brief", status: "running", corrections: [], attempts: [], actions: [], events: [], cost: zeroCost(), stageMs: {}, createdAt: now, updatedAt: now };
 }
@@ -108,6 +111,16 @@ export async function updateAgent(member: string, agentId: string, startRung: nu
   all[agentId] = r;
   await writeJson(path.join(workDir(member), "agents.json"), all);
   return r;
+}
+
+/** Add spend that happened outside a work order (meeting plans, minutes, growth activities). */
+export async function chargeAgent(member: string, agentId: string, startRung: number, usd: number) {
+  if (!(usd > 0)) return;
+  await updateAgent(member, agentId, startRung, (r) => {
+    r.spendUsd = Math.round((r.spendUsd + usd) * 1e6) / 1e6;
+    const k = monthKey();
+    r.monthly[k] = Math.round(((r.monthly[k] ?? 0) + usd) * 1e6) / 1e6;
+  });
 }
 
 export function monthKey(d = new Date()) {

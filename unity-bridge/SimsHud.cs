@@ -155,6 +155,7 @@ public class SimsHud : MonoBehaviour
         {
             Btn(mapPanel, "Dist_HQ")?.onClick.AddListener(() => { SetMode("live"); if (navigator != null) navigator.GoToTower(); else LoadScene(HQScene, null); });
             Btn(mapPanel, "Dist_Commerce")?.onClick.AddListener(() => { SetMode("live"); if (navigator != null) navigator.GoToCommerce(); else LoadScene(HQScene, "commerce"); });
+            Btn(mapPanel, "Hire_Agent")?.onClick.AddListener(() => { mapPanel.SetActive(false); HostBridge.Send("agent.hire", ""); });
             Btn(mapPanel, "Dist_Rooms")?.onClick.AddListener(() => { SetMode("live"); if (SceneManager.GetActiveScene().name != RoomsScene) LoadScene(RoomsScene, null); });
             Btn(mapPanel, "Dist_Construction")?.onClick.AddListener(() => { SetMode("live"); if (navigator != null) navigator.GoToConstruction(); else LoadScene(HQScene, "construction"); });
             Btn(mapPanel, "CloseButton")?.onClick.AddListener(() => SetMode("live"));
@@ -177,6 +178,7 @@ public class SimsHud : MonoBehaviour
                 if (body != null) body.gameObject.SetActive(!body.gameObject.activeSelf);
             });
             Btn(menuPanel, "Btn_Classic")?.onClick.AddListener(() => HostBridge.Send("nav.classic"));
+            Btn(menuPanel, "Btn_Life")?.onClick.AddListener(() => { menuPanel.SetActive(false); HostBridge.Send("life.settings", ""); });
             var help = Txt(menuPanel, "Body");
             if (help != null) help.gameObject.SetActive(false);
             menuPanel.SetActive(false);
@@ -328,6 +330,7 @@ public class SimsHud : MonoBehaviour
 
     public void ShowSim(SimProfile p)
     {
+        AgentLife.Decorate(p); // life needs from the host, if any
         shown = p;
         if (simPanel == null) return;
         simPanel.SetActive(true);
@@ -491,6 +494,9 @@ public class SimsHud : MonoBehaviour
     public const string HQScene = "Simgentic_HQ";
     public const string RoomsScene = "Simgentic_Rooms";
 
+    /// <summary>Open the Rooms district, reloading it if it's already open so a new room loads.</summary>
+    public static void OpenRoomsScene() => LoadScene(RoomsScene, null);
+
     static void LoadScene(string scene, string district)
     {
         if (!Application.CanStreamedLevelBeLoaded(scene)) { Debug.LogWarning($"[Hud] Scene {scene} is not in the build."); return; }
@@ -557,7 +563,7 @@ public class SimsHud : MonoBehaviour
             ("How's it going?", () => { sim.Play("Talking"); Notify($"{p.name}", $"\"I'm feeling {p.mood.ToLowerInvariant()}. {p.moodReason}\"", p.moodColor); }),
             ("Show my work", () => navigator?.OpenObject("outbox", p.slot)),
             ("Open the files", () => navigator?.OpenObject("file-room", null)),
-            ("Request review", () => navigator?.OpenObject("meeting-room", null)),
+            ("Call a meeting…", () => navigator?.OpenObject("meeting-room", null)),
             ("Promote…", () => HostBridge.Send("work.trust", StageRunner.AgentIdOf(p) ?? "")),
             ("Work history", () => HostBridge.Send("work.history", StageRunner.AgentIdOf(p) ?? "")),
         };

@@ -17,6 +17,7 @@ import { judgeFor } from "./judge";
 import { Cost, costOf, addCost } from "./pricing";
 import { DOORS, PendingAction, runTool, toolDefs, TOOL_LABELS } from "./tools";
 import { Stage, Status, Task, TaskEvent, monthKey, saveTask, updateAgent } from "./store";
+import { memoryFor } from "@/lib/growth/memory";
 
 export type PipelineEvent =
   | { type: "stage"; taskId: string; agentId: string; stage: Stage; status: Status; note: string; waitingFor?: Task["waitingFor"]; pass?: boolean; quiet?: boolean }
@@ -44,8 +45,8 @@ function jsonOf<T>(raw: string): Partial<T> {
   try { return JSON.parse(raw.match(/\{[\s\S]*\}/)?.[0] ?? "{}"); } catch { return {}; }
 }
 
-function persona(c: Charter, owner: string) {
-  return `${c.rolePrompt}\n\nYour methods:\n${c.methods.map((m) => `- ${m}`).join("\n")}\n\nYou are working for ${owner}.`;
+function persona(c: Charter, owner: string, memory = "") {
+  return `${c.rolePrompt}\n\nYour methods:\n${c.methods.map((m) => `- ${m}`).join("\n")}\n\nYou are working for ${owner}.${memory ? `\n\n${memory}` : ""}`;
 }
 
 function briefBlock(t: Task) {
@@ -57,6 +58,8 @@ function briefBlock(t: Task) {
 
 export class Pipeline {
   private spent: Cost = { inputTokens: 0, outputTokens: 0, searches: 0, usd: 0 };
+  /** What the agent has learned (lib/growth): notes, applied lessons, teammate agreements. */
+  private memory = "";
 
   constructor(private task: Task, private charter: Charter, private client: Anthropic, private owner: string, private emit: Emit) {}
 
@@ -151,6 +154,7 @@ export class Pipeline {
     if (running.has(t.id)) throw new Error("This work order is already running.");
     running.add(t.id);
     try {
+      this.memory = await memoryFor(t.member, t.agentId).catch(() => "");
       while (t.status === "running") {
         switch (t.stage) {
           case "brief": await this.restate(); break;
@@ -191,7 +195,7 @@ export class Pipeline {
   private async restate() {
     const t = this.task, c = this.charter;
     this.emit({ type: "stage", taskId: t.id, agentId: t.agentId, stage: "brief", status: "running", note: "Reading the brief…" });
-    const system = `${persona(c, this.owner)}\n\n[[stage:restate]] Before doing any work, decide how much process this request needs and restate it.
+    const system = `${persona(c, this.owner, this.memory)}\n\n[[stage:restate]] Before doing any work, decide how much process this request needs and restate it.
 - "light": a quick question or small lookup that one answer settles.
 - "full": real work: a document, a plan, anything with consequences or several parts.
 Push past the literal request to the outcome the owner actually needs.
@@ -210,6 +214,10 @@ Answer with ONLY JSON: {"path": "light"|"full", "outcome": "<the real outcome in
     if (chosen === "light") {
       t.stage = "build";
       await this.step("brief", "Quick ask: straight to work.", {}, ms);
+    } else if (t.autoConfirm) {
+      // An Agency assignment: the owner already approved the plan it came from.
+      t.stage = "premise";
+      await this.step("restate", `Restated the goal: ${t.restatement.goal} (confirmed by the meeting plan)`, {}, ms);
     } else {
       this.wait("restate", "confirm");
       await this.step("restate", `Restated the goal: ${t.restatement.goal}`, {}, ms);
@@ -219,7 +227,7 @@ Answer with ONLY JSON: {"path": "light"|"full", "outcome": "<the real outcome in
   private async premise() {
     const t = this.task, c = this.charter;
     this.emit({ type: "stage", taskId: t.id, agentId: t.agentId, stage: "premise", status: "running", note: "Checking the premise…" });
-    const system = `${persona(c, this.owner)}\n\n[[stage:premise]] Before building anything, attack the premise of this request using your methods. Is it based on a wrong assumption, impossible, unsafe, outside your role, or likely to produce something the owner can't use?
+    const system = `${persona(c, this.owner, this.memory)}\n\n[[stage:premise]] Before building anything, attack the premise of this request using your methods. Is it based on a wrong assumption, impossible, unsafe, outside your role, or likely to produce something the owner can't use?
 - "ok": sound.
 - "concern": a real but non-fatal issue; you'll proceed and mention it.
 - "fatal": building it as asked would waste the work or cause harm.
@@ -244,7 +252,7 @@ Answer with ONLY JSON: {"verdict": "ok"|"concern"|"fatal", "issue": "<the proble
     const attempt = t.attempts.length + 1;
     this.emit({ type: "stage", taskId: t.id, agentId: t.agentId, stage: "build", status: "running", note: attempt > 1 ? `Reworking (attempt ${attempt})…` : "Working…" });
     const oneWay = c.tools.filter((n) => DOORS[n] === "one-way").map((n) => TOOL_LABELS[n]);
-    const system = `${persona(c, this.owner)}\n\n[[stage:build]] Do the work now and deliver it complete in your reply: the finished result, not a plan.
+    const system = `${persona(c, this.owner, this.memory)}\n\n[[stage:build]] Do the work now and deliver it complete in your reply: the finished result, not a plan.
 ${t.premise?.verdict === "concern" ? `Mention this concern where it matters: ${t.premise.issue}\n` : ""}Your work will be graded pass/fail by an independent reviewer on these checks:
 ${c.checks.map((x, i) => `${i + 1}. ${x}`).join("\n")}
 ${oneWay.length ? `One-way actions (${oneWay.join(", ")}) are never carried out by you: calling those tools only queues them for the owner's approval. Include the full content of anything you queue in your reply too.\n` : ""}If something essential is missing from the brief, state your assumption and list it under "Open questions" at the end.`;

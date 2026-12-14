@@ -64,8 +64,18 @@ public class AgentRoomsDirector : MonoBehaviour, StageRunner.IStationProvider
     void Awake()
     {
         Instance = this;
-        SaveHelper.LoadOverride = name => PlayerPrefs.GetString(Key("kit." + name), "");
-        SaveHelper.SaveOverride = (name, content) => { PlayerPrefs.SetString(Key("kit." + name), content); PlayerPrefs.Save(); };
+        SaveHelper.LoadOverride = name =>
+            name == "AutoSave" && Household.HostRoomsFor(Household.MemberId) ? Household.RoomsSave : PlayerPrefs.GetString(Key("kit." + name), "");
+        SaveHelper.SaveOverride = (name, content) =>
+        {
+            PlayerPrefs.SetString(Key("kit." + name), content);
+            PlayerPrefs.Save();
+            if (name == "AutoSave" && Household.HostRoomsFor(Household.MemberId))
+            {
+                Household.RoomsSave = content;
+                HostBridge.Send("rooms.save", content); // the host keeps it per member (app/api/rooms)
+            }
+        };
         SaveHelper.AutoLoadFile = "AutoSave";
         LoadAssignments();
         if (!string.IsNullOrEmpty(BridgeReceiver.PendingCityManifest))
@@ -432,7 +442,7 @@ public class AgentRoomsDirector : MonoBehaviour, StageRunner.IStationProvider
     void LoadAssignments()
     {
         assignments.Clear();
-        var json = PlayerPrefs.GetString(Key("occupants"), "");
+        var json = Household.HostRoomsFor(Household.MemberId) ? Household.RoomsOccupants : PlayerPrefs.GetString(Key("occupants"), "");
         if (string.IsNullOrEmpty(json)) return;
         try
         {
@@ -446,7 +456,13 @@ public class AgentRoomsDirector : MonoBehaviour, StageRunner.IStationProvider
     {
         var list = new AssignmentList();
         foreach (var kv in assignments) list.rooms.Add(new Assignment { roomId = kv.Key.ToString(), kind = kv.Value });
-        PlayerPrefs.SetString(Key("occupants"), JsonUtility.ToJson(list));
+        var json = JsonUtility.ToJson(list);
+        PlayerPrefs.SetString(Key("occupants"), json);
         PlayerPrefs.Save();
+        if (Household.HostRoomsFor(Household.MemberId))
+        {
+            Household.RoomsOccupants = json;
+            HostBridge.Send("rooms.occupants", json);
+        }
     }
 }

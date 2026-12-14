@@ -5,6 +5,9 @@ import { useRouter } from "next/navigation";
 import UnityCanvas, { UnityCanvasHandle, UnityUiEvent } from "@/components/UnityCanvas";
 import MemberPicker, { PublicMember } from "@/components/MemberPicker";
 import AgentPanel, { AgentMode } from "@/components/AgentPanel";
+import AgentPicker, { KindCard } from "@/components/AgentPicker";
+import LifePanel from "@/components/LifePanel";
+import MeetingRoomPanel from "@/components/MeetingRoomPanel";
 import WorkOrderPanel, { StageEvent, WorkTab } from "@/components/WorkOrderPanel";
 
 // Stage 1: Simgentic HQ. Boots the same Unity build as the home page, switches it to the HQ
@@ -18,6 +21,10 @@ import WorkOrderPanel, { StageEvent, WorkTab } from "@/components/WorkOrderPanel
 //   nav.classic                    → back to the agent room (/)
 //   agent.call | agent.talk | agent.messages | agent.contacts  <agent kind>
 //                                  → the agent panel (components/AgentPanel.tsx)
+//   rooms.save | rooms.occupants   the Rooms district changed: stored per member (app/api/rooms)
+//   agent.hire                     → the agent picker: hiring adds a furnished default room
+//   agency.meeting <floor>         → the Agency meeting room: a goal for the whole team
+//   life.settings                  → agent life & the household's daily growth budget
 //   work.open | work.history | work.trust  <agent id>
 //                                  → work orders: the agent pipeline (components/WorkOrderPanel.tsx).
 //                                    Each stage goes back to Unity (SetAgentStage) so the agent's
@@ -43,6 +50,74 @@ export default function HQPage() {
   const [panel, setPanel] = useState<{ kind: string; mode: AgentMode } | null>(null);
   const [work, setWork] = useState<{ agentId: string; tab: WorkTab } | null>(null);
   const memberRef = useRef<PublicMember | null>(null);
+  const [hiring, setHiring] = useState<{ kinds: KindCard[]; first: boolean; message: string | null } | null>(null);
+  const [hireBusy, setHireBusy] = useState(false);
+  const [meeting, setMeeting] = useState<number | null>(null);
+  const [life, setLife] = useState(false);
+  const [autonomy, setAutonomy] = useState("play");
+  const [lastActivity, setLastActivity] = useState<string | null>(null);
+  const lifeBusy = useRef(false);
+
+  useEffect(() => {
+    const saved = window.localStorage.getItem(AUTONOMY_KEY);
+    if (saved) setAutonomy(saved);
+  }, []);
+
+  const pushNeeds = useCallback(() => {
+    if (!memberRef.current || readyCount.current === 0) return;
+    fetch("/api/growth?status=1", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => {
+        if (!j) return;
+        const agents = (j.agents ?? []).map((a: { agentId: string; needs: { energy: number; memory: number; practice: number; teamwork: number | null } }) => ({
+          agentId: a.agentId, energy: a.needs.energy, memory: a.needs.memory, practice: a.needs.practice, teamwork: a.needs.teamwork ?? -1,
+        }));
+        unity.current?.sendMessage("BridgeReceiver", "SetAgentNeeds", JSON.stringify({ agents }));
+      })
+      .catch(() => {});
+  }, []);
+
+
+  // Rooms: send the member's kit save and occupants before any Rooms scene loads. A member with
+  // no agents yet is asked to choose one (once per browser, until they hire).
+  const sendRooms = useCallback((j: { member: string; save: string; occupants: string }) => {
+    unity.current?.sendMessage("BridgeReceiver", "SetRooms", JSON.stringify({ member: j.member, save: j.save, occupants: j.occupants }));
+  }, []);
+  const pushRooms = useCallback(() => {
+    const m = memberRef.current;
+    if (!m || readyCount.current === 0) return;
+    fetch("/api/rooms", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => {
+        if (!j) return;
+        sendRooms(j);
+        const none = !(j.kinds as KindCard[]).some((k) => k.hired);
+        const asked = window.localStorage.getItem(`sg.picker.${m.id}`);
+        if (none && !asked) setHiring({ kinds: j.kinds, first: true, message: null });
+      })
+      .catch(() => {});
+  }, [sendRooms]);
+  const openHire = useCallback(() => {
+    fetch("/api/rooms", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => j && setHiring({ kinds: j.kinds, first: false, message: null }))
+      .catch(() => {});
+  }, []);
+  const hire = useCallback(async (kind: string) => {
+    setHireBusy(true);
+    try {
+      const r = await fetch("/api/rooms", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "hire", kind }) });
+      const j = await r.json();
+      if (!r.ok) { setHiring((h) => h && { ...h, message: j.error ?? "Couldn't hire that agent." }); return; }
+      if (memberRef.current) window.localStorage.setItem(`sg.picker.${memberRef.current.id}`, "1");
+      sendRooms(j);
+      if (!j.placed) { setHiring((h) => h && { ...h, kinds: j.kinds, message: j.reason }); return; }
+      setHiring(null);
+      unity.current?.sendMessage("BridgeReceiver", "OpenRooms", "");
+    } finally {
+      setHireBusy(false);
+    }
+  }, [sendRooms]);
 
   // Funds bar: pipeline spend this month against the budget. Billing isn't linked yet.
   const pushFunds = useCallback(() => {
@@ -62,6 +137,39 @@ export default function HQPage() {
       agentId: e.agentId, stage: e.stage, status: e.status, note: e.note, waitingFor: e.waitingFor ?? "", pass: e.pass ?? true, quiet: !!e.quiet,
     }));
   }, []);
+
+  // Agent life: while the city is open, visible and the clock isn't paused, now and then the
+  // neediest agent sleeps, practises or huddles (lib/growth), within the daily budget.
+  useEffect(() => {
+    if (!member || (autonomy !== "play" && autonomy !== "fast")) return;
+    const every = autonomy === "fast" ? 45_000 : 90_000;
+    const tick = async () => {
+      if (lifeBusy.current || document.visibilityState !== "visible" || readyCount.current < 2) return;
+      lifeBusy.current = true;
+      try {
+        const next = await fetch("/api/growth", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "next" }) }).then((r) => r.json());
+        const c = next?.choice;
+        if (!c) return;
+        const activity = (phase: string, summary = "") =>
+          unity.current?.sendMessage("BridgeReceiver", "SetAgentActivity", JSON.stringify({ agentId: c.agentId, activity: c.activity, partner: c.partner ?? "", phase, summary }));
+        activity("start");
+        const res = await fetch("/api/growth", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "run", agentId: c.agentId, activity: c.activity, partner: c.partner }) });
+        const j = await res.json().catch(() => ({}));
+        const o = j?.outcome;
+        activity("done", o ? `${o.name}: ${o.summary}` : "");
+        if (o) {
+          const learned = (o.lessons ?? []).filter((l: { state: string }) => l.state !== "rejected").length;
+          setLastActivity(`${o.name}: ${o.summary}${learned ? ` (${learned} new lesson${learned > 1 ? "s" : ""})` : ""}`);
+          pushNeeds();
+          if (o.usd > 0) pushFunds();
+        }
+      } catch { /* try again next tick */ } finally {
+        lifeBusy.current = false;
+      }
+    };
+    const t = setInterval(tick, every);
+    return () => clearInterval(t);
+  }, [member, autonomy, pushNeeds, pushFunds]);
 
   const pushMember = useCallback(() => {
     const m = memberRef.current;
@@ -109,6 +217,8 @@ export default function HQPage() {
     pushMember(); // before any scene that keys storage by member
     pushManifest(); // held by BridgeReceiver until the tower exists
     pushFunds();
+    pushRooms();
+    pushNeeds();
     if (readyCount.current === 1) {
       unity.current?.sendMessage("BridgeReceiver", "LoadScene", HQ_SCENE);
       setStatus("Opening HQ...");
@@ -119,7 +229,7 @@ export default function HQPage() {
         unity.current?.sendMessage("BridgeReceiver", "SetAutonomy", saved);
       }
     }
-  }, [pushManifest, pushMember, pushFunds]);
+  }, [pushManifest, pushMember, pushFunds, pushRooms, pushNeeds]);
 
   const onUiEvent = useCallback(
     (e: UnityUiEvent) => {
@@ -127,6 +237,7 @@ export default function HQPage() {
         case "autonomy.set":
           if (e.value === "pause" || e.value === "play" || e.value === "fast") {
             window.localStorage.setItem(AUTONOMY_KEY, e.value);
+            setAutonomy(e.value);
           }
           break;
         case "chat.open":
@@ -147,6 +258,21 @@ export default function HQPage() {
         case "agent.contacts":
           if (e.value) setPanel({ kind: e.value, mode: e.action.slice("agent.".length) as AgentMode });
           break;
+        case "rooms.save":
+          if (e.value) fetch("/api/rooms", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "save", save: e.value }) }).catch(() => {});
+          break;
+        case "rooms.occupants":
+          if (e.value) fetch("/api/rooms", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "occupants", occupants: e.value }) }).catch(() => {});
+          break;
+        case "agency.meeting":
+          if (e.value && /^\d+$/.test(e.value)) { setPanel(null); setWork(null); setMeeting(Number(e.value)); }
+          break;
+        case "life.settings":
+          setLife(true);
+          break;
+        case "agent.hire":
+          openHire();
+          break;
         case "work.open":
         case "work.history":
         case "work.trust":
@@ -157,7 +283,7 @@ export default function HQPage() {
           break;
       }
     },
-    [loadCity, router],
+    [loadCity, router, openHire],
   );
 
   return (
@@ -189,6 +315,25 @@ export default function HQPage() {
       {work && (
         <WorkOrderPanel key={work.agentId} agentId={work.agentId} tab={work.tab} onClose={() => setWork(null)} onEvent={onStage} onSpend={pushFunds} />
       )}
+      {meeting !== null && (
+        <MeetingRoomPanel floor={meeting} onClose={() => setMeeting(null)} onEvent={onStage} onSpend={pushFunds}
+          onOpenWork={(agentId) => { setMeeting(null); setWork({ agentId, tab: "order" }); }} />
+      )}
+      {life && <LifePanel autonomy={autonomy} lastActivity={lastActivity} onClose={() => setLife(false)} />}
+      {hiring && (
+        <AgentPicker
+          kinds={hiring.kinds}
+          first={hiring.first}
+          busy={hireBusy}
+          message={hiring.message}
+          onHire={hire}
+          onVisit={() => { setHiring(null); unity.current?.sendMessage("BridgeReceiver", "OpenRooms", ""); }}
+          onClose={() => {
+            if (memberRef.current) window.localStorage.setItem(`sg.picker.${memberRef.current.id}`, "1");
+            setHiring(null);
+          }}
+        />
+      )}
       {panel && <AgentPanel kind={panel.kind} mode={panel.mode} onClose={() => setPanel(null)} />}
       {picking && (
         <MemberPicker
@@ -202,7 +347,7 @@ export default function HQPage() {
             setPicking(false);
             // A different person: reload so every scene starts from their own data.
             if (switched) window.location.reload();
-            else { pushMember(); pushFunds(); }
+            else { pushMember(); pushFunds(); pushRooms(); }
           }}
         />
       )}

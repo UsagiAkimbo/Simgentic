@@ -298,6 +298,18 @@ public class BridgeReceiver : MonoBehaviour
     /// <summary>Host → Unity: one work-order stage event (components/WorkOrderPanel → StageRunner).</summary>
     public void SetAgentStage(string json) => StageRunner.Apply(json);
 
+    /// <summary>Host → Unity: the member's rooms (kit save + occupants), app/api/rooms.</summary>
+    public void SetRooms(string json) => Household.SetRoomsJson(json);
+
+    /// <summary>Host → Unity: agent life needs ({ agents: [...] }), lib/growth.</summary>
+    public void SetAgentNeeds(string json) => AgentLife.SetNeedsJson(json);
+
+    /// <summary>Host → Unity: an agent starts or finishes sleep, practice or a huddle.</summary>
+    public void SetAgentActivity(string json) => AgentLife.ApplyActivityJson(json);
+
+    /// <summary>Host → Unity: open (or reload) the Rooms district, e.g. after hiring an agent.</summary>
+    public void OpenRooms(string _) => SimsHud.OpenRoomsScene();
+
     [Serializable] class FundsMsg { public float spentUsd = -1f; public float budgetUsd = 50f; public bool linked; }
 
     /// <summary>Host → Unity: live funds, {"spentUsd": 3.2, "budgetUsd": 50, "linked": true}.</summary>

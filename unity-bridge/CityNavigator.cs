@@ -455,6 +455,14 @@ public class CityNavigator : MonoBehaviour
     public void OpenObject(string objectId, string slot)
     {
         if (objectId == "elevator") { ExitToCity(); return; }
+        // The meeting room is where the whole Agency gets a goal (components/MeetingRoomPanel).
+        if (objectId == "meeting-room" && interior != null && interior.Current != null)
+        {
+            SimSelection.Clear();
+            Hud?.ClosePie();
+            HostBridge.Send("agency.meeting", interior.Current.floor.ToString());
+            return;
+        }
         var def = tower != null ? tower.FindObject(objectId) : null;
         var f = interior != null ? interior.Current : null;
         var seat = string.IsNullOrEmpty(slot) ? null : f?.SeatFor(slot);

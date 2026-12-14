@@ -11,7 +11,7 @@ using UnityEngine;
 /// Station_Whiteboard (premise check), Station_Review (meeting table), Station_Outbox
 /// (printer), Station_Elevator.
 /// </summary>
-public class FloorInterior : MonoBehaviour
+public class FloorInterior : MonoBehaviour, StageRunner.IStationProvider
 {
     [SerializeField] TMP_Text signTitle;   // big project name on the back wall
     [SerializeField] TMP_Text signMeta;    // floor number and counts
@@ -73,6 +73,38 @@ public class FloorInterior : MonoBehaviour
                 s.body.SetPropertyBlock(mpb);
             }
         }
+    }
+
+    // Work-order and agent-life stations for the open floor's agents (StageRunner): the
+    // whiteboard for premise checks and practice, the meeting table for review, meetings and
+    // huddles, the printer (outbox) for finished work and rest. Building happens at their desk.
+    public bool TryStation(SimAgent sim, string stage, out Vector3 point)
+    {
+        point = default;
+        if (sim == null || !Agents.Contains(sim)) return false;
+        string name;
+        switch (stage)
+        {
+            case "premise": case "play": name = "Station_Whiteboard"; break;
+            case "verify": case "meeting": case "huddle": name = "Station_Review"; break;
+            case "done": case "sleep": name = "Station_Outbox"; break;
+            default: return false; // their desk: StageRunner's home spot
+        }
+        var t = FindDeep(transform, name);
+        if (t == null) return false;
+        // Spread the team around the station so they don't stand inside each other.
+        int i = Agents.IndexOf(sim);
+        float angle = i * Mathf.PI * 2f / Mathf.Max(1, Agents.Count);
+        point = t.position + new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * 1.3f;
+        point.y = sim.transform.position.y;
+        return true;
+    }
+
+    static Transform FindDeep(Transform root, string name)
+    {
+        if (root.name == name) return root;
+        foreach (Transform c in root) { var f = FindDeep(c, name); if (f != null) return f; }
+        return null;
     }
 
     public static Color SlotColor(string slot)

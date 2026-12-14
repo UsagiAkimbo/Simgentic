@@ -107,6 +107,27 @@ export async function charterOf(agentId: string, owner: string): Promise<Charter
   return null;
 }
 
+export type AgencyInfo = {
+  floor: number;
+  name: string;
+  firm: string;
+  firmType: string;
+  roster: { slot: string; title: string; agentId: string; skills: string[] }[];
+};
+
+/** A tower floor's Agency: the project and its seated agents. */
+export async function agencyOf(floor: number): Promise<AgencyInfo | null> {
+  const f = (await manifest()).tower?.floors?.find((x) => x.floor === floor);
+  if (!f) return null;
+  return {
+    floor: f.floor,
+    name: f.name,
+    firm: f.firm ?? `${f.name} Agency`,
+    firmType: f.firmType ?? "",
+    roster: (f.roster ?? []).map((s) => ({ slot: s.slot, title: s.title ?? s.slot, agentId: `seat:${f.floor}:${s.slot}`, skills: s.skills ?? [] })),
+  };
+}
+
 /** What the browser may see: no role prompt, no methods. */
 export function publicCharter(c: Charter) {
   return {

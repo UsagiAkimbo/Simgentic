@@ -18,6 +18,10 @@ export function agentKind(id: unknown): AgentKind | null {
   return typeof id === "string" ? KINDS.find((k) => k.id === id) ?? null : null;
 }
 
+export function allKinds(): AgentKind[] {
+  return KINDS;
+}
+
 export function publicKind(k: AgentKind) {
   const { charter: _charter, ...rest } = k;
   return rest;

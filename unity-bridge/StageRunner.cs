@@ -152,6 +152,7 @@ public class StageRunner : MonoBehaviour
                 color = !graded ? Working : m.pass ? Good : Bad; act = "Looking Around"; break;
             case "approve": text = waiting ? "Needs your approval" : "Approval"; color = waiting ? NeedsYou : Working; act = "Talking"; break;
             case "done": text = "Done ✓"; color = Good; act = "Idle"; break;
+            case "meeting": text = "In the meeting"; color = Working; act = "Thinking"; break;
             default: text = m.stage; color = Working; act = "Idle"; break;
         }
         if (m.status == "failed") { text = "Stopped"; color = Bad; }
@@ -168,6 +169,55 @@ public class StageRunner : MonoBehaviour
             sim.Play(act);
             FaceCameraIfAsking();
             if (finished) doneTimer = 4f;
+        });
+    }
+
+    // ---- Agent life activities (AgentLife) ------------------------------------------------------
+
+    static readonly Color Life = new Color(0.62f, 0.55f, 0.95f);
+
+    public static void ApplyActivity(AgentLife.ActivityMsg m)
+    {
+        var target = Find(m.agentId);
+        if (target == null) return;
+        var runner = target.GetComponent<StageRunner>() ?? target.gameObject.AddComponent<StageRunner>();
+        runner.ShowActivity(m);
+    }
+
+    void ShowActivity(AgentLife.ActivityMsg m)
+    {
+        // Work comes first: an agent busy with a work order doesn't wander off.
+        if (stage != "" && !stage.StartsWith("life:")) return;
+        if (m.phase == "done")
+        {
+            label.text = m.activity == "sleep" ? "Rested ✓" : m.activity == "play" ? "Practice done ✓" : "In step ✓";
+            label.color = Good;
+            doneTimer = 3f;
+            return;
+        }
+        stage = "life:" + m.activity;
+        waiting = false;
+        doneTimer = -1f;
+        sim.cycleIdles = false;
+        string act;
+        Vector3 where;
+        switch (m.activity)
+        {
+            case "sleep": label.text = "Zzz… sorting memories"; act = "Idle"; where = Station("sleep"); break;
+            case "play": label.text = "Practising"; act = "Thinking"; where = Station("play"); break;
+            default:
+                label.text = "Team huddle"; act = "Talking";
+                var partner = string.IsNullOrEmpty(m.partner) ? null : Find(m.partner);
+                // Meet halfway between the two of them, a step apart.
+                where = partner != null ? Vector3.Lerp(transform.position, partner.transform.position, 0.5f) + (transform.position - partner.transform.position).normalized * 0.7f : Station("huddle");
+                break;
+        }
+        label.color = Life;
+        label.gameObject.SetActive(true);
+        sim.WalkPath(new[] { where }, () =>
+        {
+            sim.Play(act);
+            if (m.activity == "huddle" && !string.IsNullOrEmpty(m.partner)) { var p = Find(m.partner); if (p != null) sim.Face(p.transform.position); }
         });
     }
 
@@ -190,6 +240,10 @@ public class StageRunner : MonoBehaviour
             case "verify": o = new Vector3(0f, 0f, 2.0f); break;
             case "approve": o = new Vector3(1.4f, 0f, -1.4f); break;
             case "done": o = new Vector3(-1.4f, 0f, -1.2f); break;
+            case "sleep": o = new Vector3(-1.8f, 0f, -1.8f); break;
+            case "play": o = new Vector3(1.8f, 0f, 0.8f); break;
+            case "meeting":
+            case "huddle": o = new Vector3(0f, 0f, 2.0f); break;
             default: o = Vector3.zero; break;
         }
         return home + homeRot * o;

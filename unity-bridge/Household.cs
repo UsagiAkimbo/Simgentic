@@ -13,6 +13,33 @@ public static class Household
     public static string MemberName { get; private set; } = "You";
     public static event System.Action Changed;
 
+    // ---- Rooms kept by the web host (app/api/rooms) ----------------------------------------------
+    // The kit's save ("AutoSave") and who lives in which room, for the member below. When the
+    // host has sent them, the Rooms district loads and saves through here (and the host stores
+    // them server-side); without a host, AgentRoomsDirector falls back to browser storage.
+    [System.Serializable] class RoomsMsg { public string member; public string save; public string occupants; }
+
+    public static bool HostRooms { get; private set; }
+    public static string RoomsMember { get; private set; } = "";
+    public static string RoomsSave { get; set; } = "";
+    public static string RoomsOccupants { get; set; } = "";
+
+    public static void SetRoomsJson(string json)
+    {
+        try
+        {
+            var m = JsonUtility.FromJson<RoomsMsg>(json);
+            RoomsMember = m.member ?? "";
+            RoomsSave = m.save ?? "";
+            RoomsOccupants = m.occupants ?? "";
+            HostRooms = true;
+        }
+        catch (System.Exception e) { Debug.LogWarning($"[Household] Bad rooms message: {e.Message}"); }
+    }
+
+    /// <summary>Host rooms apply only to the member they were sent for.</summary>
+    public static bool HostRoomsFor(string member) => HostRooms && RoomsMember == member;
+
     public static void SetMemberJson(string json)
     {
         try

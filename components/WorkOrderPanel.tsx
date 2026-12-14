@@ -9,7 +9,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 //   Trust       the trust ladder with the agent's evidence; promote or demote
 // Every stage event is passed to onEvent so the page can move the agent's Sim in Unity.
 
-export type WorkTab = "order" | "history" | "trust";
+export type WorkTab = "order" | "history" | "trust" | "memory";
 type Stage = "brief" | "restate" | "premise" | "build" | "verify" | "approve" | "done";
 type CheckResult = { check: string; pass: boolean; reason: string };
 type Attempt = { output: string; checks: CheckResult[]; pass: boolean; notes: string; at: string };
@@ -28,7 +28,7 @@ type Task = {
 type Tool = { name: string; label: string; door: "two-way" | "one-way" };
 type Agent = { id: string; name: string; title: string; specialty: string; model: string; checks: string[]; tools: Tool[]; judge: { provider: string; model: string }; path: string };
 type Record_ = { rung: number; tasks: number; done: number; firstTryPasses: number; checksRun: number; checksPassed: number; spendUsd: number };
-export type StageEvent = { type: "stage"; taskId: string; agentId: string; stage: Stage; status: string; note: string; waitingFor?: string; pass?: boolean; quiet?: boolean };
+export type StageEvent = { type: "stage"; taskId: string; agentId: string; stage: Stage | "meeting" | "sleep" | "play" | "huddle"; status: string; note: string; waitingFor?: string; pass?: boolean; quiet?: boolean };
 
 const STAGES: { id: Stage; label: string }[] = [
   { id: "brief", label: "Brief" }, { id: "restate", label: "Restate" }, { id: "premise", label: "Premise" },
@@ -44,6 +44,14 @@ const STATUS_TONE: Record<Task["status"], string> = {
   running: "bg-sky-500/20 text-sky-200", waiting: "bg-amber-500/20 text-amber-200", done: "bg-emerald-500/20 text-emerald-200",
   rejected: "bg-slate-500/30 text-slate-200", cancelled: "bg-slate-500/30 text-slate-300", failed: "bg-red-500/20 text-red-200",
 };
+type Lesson = { id: string; text: string; source: string; check?: string; state: "pending" | "applied" | "rejected"; reviewer?: { pass: boolean; reason: string }; createdAt: string };
+type Growth = {
+  notes: string[]; lessons: Lesson[]; teammates: Record<string, { name: string; notes: string; updatedAt: string }>;
+  skills: Record<string, { tries: number; passes: number }>; log: { at: string; activity: string; summary: string; usd: number }[];
+};
+type GrowthView = { growth: Growth; needs?: { energy: number; memory: number; practice: number; teamwork: number | null }; backlog: number; rung: number };
+const ACT: Record<string, string> = { sleep: "Slept", play: "Practised", huddle: "Huddled" };
+
 const usd = (n: number) => (n < 0.01 ? `$${n.toFixed(4)}` : `$${n.toFixed(2)}`);
 const secs = (ms?: number) => (ms ? `${(ms / 1000).toFixed(1)}s` : "");
 
@@ -92,6 +100,17 @@ export default function WorkOrderPanel({ agentId, tab: initialTab, onClose, onEv
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
   const bottom = useRef<HTMLDivElement>(null);
+  const [growth, setGrowth] = useState<GrowthView | null>(null);
+  const loadGrowth = useCallback(async () => {
+    const r = await fetch(`/api/growth?agent=${encodeURIComponent(agentId)}`, { cache: "no-store" });
+    if (r.ok) setGrowth(await r.json());
+  }, [agentId]);
+  useEffect(() => { if (tab === "memory") loadGrowth(); }, [tab, loadGrowth]);
+  async function growthOp(body: object) {
+    const r = await fetch("/api/growth", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ agent: agentId, ...body }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) setError(j.error ?? "That didn't work."); else setGrowth((g) => g && { ...g, growth: j.growth });
+  }
 
   const load = useCallback(async () => {
     const r = await fetch(`/api/work?agent=${encodeURIComponent(agentId)}`, { cache: "no-store" });
@@ -118,7 +137,7 @@ export default function WorkOrderPanel({ agentId, tab: initialTab, onClose, onEv
           const s = e as unknown as StageEvent;
           setLive(s.note);
           onEvent(s);
-          setTask((cur) => (cur && cur.id === s.taskId ? { ...cur, stage: s.stage, status: s.status as Task["status"], waitingFor: s.waitingFor as Task["waitingFor"] } : cur));
+          setTask((cur) => (cur && cur.id === s.taskId ? { ...cur, stage: s.stage as Stage, status: s.status as Task["status"], waitingFor: s.waitingFor as Task["waitingFor"] } : cur));
         }
       });
       if (err) setError(err);
@@ -162,9 +181,9 @@ export default function WorkOrderPanel({ agentId, tab: initialTab, onClose, onEv
           <button type="button" onClick={onClose} aria-label="Close" className="rounded-md px-2 py-1 text-slate-400 hover:bg-white/10 hover:text-white">×</button>
         </header>
         <nav className="flex gap-1 border-b border-white/10 px-3 pt-2 text-sm">
-          {(["order", "history", "trust"] as WorkTab[]).map((t) => (
+          {(["order", "history", "trust", "memory"] as WorkTab[]).map((t) => (
             <button key={t} type="button" onClick={() => setTab(t)} className={`rounded-t-md px-3 py-1.5 ${tab === t ? "bg-slate-800 font-semibold text-white" : "text-slate-400 hover:text-slate-200"}`}>
-              {t === "order" ? "Work order" : t === "history" ? `History${tasks.length ? ` (${tasks.length})` : ""}` : "Trust"}
+              {t === "order" ? "Work order" : t === "history" ? `History${tasks.length ? ` (${tasks.length})` : ""}` : t === "trust" ? "Trust" : "Memory"}
             </button>
           ))}
         </nav>
@@ -337,6 +356,76 @@ export default function WorkOrderPanel({ agentId, tab: initialTab, onClose, onEv
                 </li>
               ))}
             </ul>
+          )}
+
+          {tab === "memory" && (
+            <div className="space-y-4">
+              {!growth && <p className="text-slate-400">Loading…</p>}
+              {growth && (
+                <>
+                  {growth.needs && (
+                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                      {([["Energy", growth.needs.energy], ["Memory", growth.needs.memory], ["Practice", growth.needs.practice], ["Teamwork", growth.needs.teamwork]] as [string, number | null][])
+                        .filter(([, v]) => v !== null).map(([k, v]) => (
+                          <div key={k} className="rounded-lg bg-slate-800/60 p-2">
+                            <div className="text-xs text-slate-400">{k}</div>
+                            <div className="mt-1 h-2 rounded-full bg-slate-700"><div className={`h-2 rounded-full ${v! < 0.25 ? "bg-red-400" : v! < 0.5 ? "bg-amber-400" : "bg-emerald-400"}`} style={{ width: `${Math.round(v! * 100)}%` }} /></div>
+                          </div>
+                        ))}
+                    </div>
+                  )}
+                  <section>
+                    <div className="mb-1 text-xs uppercase tracking-wide text-slate-400">Lessons {rung <= 1 ? "(rung 1: each waits for you)" : "(screened by a reviewer, then applied)"}</div>
+                    {growth.growth.lessons.length === 0 && <p className="text-slate-400">None yet. Lessons come from sleeping on work and from practice.</p>}
+                    <ul className="space-y-2">
+                      {[...growth.growth.lessons].reverse().map((l) => (
+                        <li key={l.id} className={`rounded-lg p-2 ${l.state === "rejected" ? "bg-slate-800/30 text-slate-500" : "bg-slate-800/60"}`}>
+                          <div className="flex items-start gap-2">
+                            <span className="flex-1">{l.text}</span>
+                            <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs ${l.state === "applied" ? "bg-emerald-500/20 text-emerald-200" : l.state === "pending" ? "bg-amber-500/20 text-amber-100" : "bg-slate-700 text-slate-400"}`}>{l.state}</span>
+                          </div>
+                          <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-400">
+                            <span>From {l.source === "play" ? "practice" : l.source}{l.check ? ` · ${l.check}` : ""}</span>
+                            {l.reviewer && <span>· Reviewer: {l.reviewer.reason}</span>}
+                            <span className="ml-auto flex gap-2">
+                              {l.state === "pending" && <><button type="button" onClick={() => growthOp({ op: "lesson", id: l.id, action: "approve" })} className="text-emerald-300 hover:underline">Approve</button><button type="button" onClick={() => growthOp({ op: "lesson", id: l.id, action: "reject" })} className="text-slate-300 hover:underline">Reject</button></>}
+                              <button type="button" onClick={() => growthOp({ op: "lesson", id: l.id, action: "delete" })} className="text-red-300 hover:underline">Delete</button>
+                            </span>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                  <section>
+                    <div className="mb-1 text-xs uppercase tracking-wide text-slate-400">Notes about you and your work</div>
+                    {growth.growth.notes.length === 0 && <p className="text-slate-400">None yet. They come from sleeping on finished work.</p>}
+                    <ul className="space-y-1">
+                      {growth.growth.notes.map((n, i) => (
+                        <li key={i} className="flex items-start gap-2 rounded bg-slate-800/50 px-2 py-1"><span className="flex-1">{n}</span><button type="button" onClick={() => growthOp({ op: "note", index: i })} className="text-xs text-slate-400 hover:text-red-300" title="Forget this">Forget</button></li>
+                      ))}
+                    </ul>
+                  </section>
+                  {Object.keys(growth.growth.teammates).length > 0 && (
+                    <section>
+                      <div className="mb-1 text-xs uppercase tracking-wide text-slate-400">Working agreements</div>
+                      <ul className="space-y-1">{Object.entries(growth.growth.teammates).map(([id, t]) => <li key={id} className="rounded bg-slate-800/50 px-2 py-1"><b>{t.name}:</b> {t.notes}</li>)}</ul>
+                    </section>
+                  )}
+                  {Object.keys(growth.growth.skills).length > 0 && (
+                    <section>
+                      <div className="mb-1 text-xs uppercase tracking-wide text-slate-400">Skills (practice and reviews)</div>
+                      <ul className="space-y-1 text-xs">{Object.entries(growth.growth.skills).map(([k, v]) => <li key={k} className="flex gap-2"><span className="flex-1 text-slate-300">{k}</span><span className="text-slate-400">{v.passes}/{v.tries}</span></li>)}</ul>
+                    </section>
+                  )}
+                  {growth.growth.log.length > 0 && (
+                    <section>
+                      <div className="mb-1 text-xs uppercase tracking-wide text-slate-400">Recent activity</div>
+                      <ul className="space-y-1 text-xs text-slate-300">{[...growth.growth.log].reverse().slice(0, 10).map((e, i) => <li key={i}>{new Date(e.at).toLocaleString()} · {ACT[e.activity] ?? e.activity}: {e.summary}{e.usd ? ` (${usd(e.usd)})` : ""}</li>)}</ul>
+                    </section>
+                  )}
+                </>
+              )}
+            </div>
           )}
 
           {tab === "trust" && agent && record && (

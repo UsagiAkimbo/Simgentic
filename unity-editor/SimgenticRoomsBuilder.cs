@@ -63,6 +63,32 @@ namespace Simgentic.EditorTools
             EnsureInBuild(RoomsScenePath);
             Debug.Log("[Simgentic] Built " + RoomsScenePath);
         }
+
+        // Default rooms (templates/rooms/<kind>.json) are made by building furnished rooms in
+        // Play mode with the kit's own tools, then exporting the save. Without the web host the
+        // Rooms district keeps its save in PlayerPrefs under the member "owner".
+        const string EditorSaveKey = "sg.owner.kit.AutoSave";
+        const string EditorOccupantsKey = "sg.owner.occupants";
+
+        [MenuItem("Tools/Simgentic/Rooms/Debug: Clear Editor Rooms", priority = 420)]
+        static void ClearEditorRooms()
+        {
+            PlayerPrefs.DeleteKey(EditorSaveKey);
+            PlayerPrefs.DeleteKey(EditorOccupantsKey);
+            PlayerPrefs.Save();
+            Debug.Log("[Simgentic] Editor rooms cleared (takes effect the next time the Rooms scene loads).");
+        }
+
+        [MenuItem("Tools/Simgentic/Rooms/Debug: Export Editor Rooms", priority = 421)]
+        static void ExportEditorRooms()
+        {
+            var save = PlayerPrefs.GetString(EditorSaveKey, "");
+            var occ = PlayerPrefs.GetString(EditorOccupantsKey, "");
+            var dir = System.IO.Path.Combine(System.IO.Directory.GetCurrentDirectory(), "Logs");
+            System.IO.File.WriteAllText(System.IO.Path.Combine(dir, "rooms-save.json"), save);
+            System.IO.File.WriteAllText(System.IO.Path.Combine(dir, "rooms-occupants.json"), occ);
+            Debug.Log($"[Simgentic] Exported editor rooms: save {save.Length} chars, occupants {occ.Length} chars → Logs/rooms-save.json");
+        }
     }
 }
 #endif
