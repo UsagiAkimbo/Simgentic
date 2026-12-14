@@ -153,11 +153,10 @@ public class SimsHud : MonoBehaviour
         mapPanel = Find("MapPanel");
         if (mapPanel != null)
         {
-            Btn(mapPanel, "Dist_HQ")?.onClick.AddListener(() => { SetMode("live"); if (navigator != null) navigator.GoToTower(); else LoadScene(HQScene, false); });
-            Btn(mapPanel, "Dist_Commerce")?.onClick.AddListener(() => { SetMode("live"); if (navigator != null) navigator.GoToCommerce(); else LoadScene(HQScene, true); });
-            Btn(mapPanel, "Dist_Rooms")?.onClick.AddListener(() => { SetMode("live"); if (SceneManager.GetActiveScene().name != RoomsScene) LoadScene(RoomsScene, false); });
-            Btn(mapPanel, "Dist_Construction")?.onClick.AddListener(() =>
-                Notify("Construction site", "Claude Code's construction site is the next district we build. Your coding sessions will be the crews.", Okay));
+            Btn(mapPanel, "Dist_HQ")?.onClick.AddListener(() => { SetMode("live"); if (navigator != null) navigator.GoToTower(); else LoadScene(HQScene, null); });
+            Btn(mapPanel, "Dist_Commerce")?.onClick.AddListener(() => { SetMode("live"); if (navigator != null) navigator.GoToCommerce(); else LoadScene(HQScene, "commerce"); });
+            Btn(mapPanel, "Dist_Rooms")?.onClick.AddListener(() => { SetMode("live"); if (SceneManager.GetActiveScene().name != RoomsScene) LoadScene(RoomsScene, null); });
+            Btn(mapPanel, "Dist_Construction")?.onClick.AddListener(() => { SetMode("live"); if (navigator != null) navigator.GoToConstruction(); else LoadScene(HQScene, "construction"); });
             Btn(mapPanel, "CloseButton")?.onClick.AddListener(() => SetMode("live"));
             mapPanel.SetActive(false);
         }
@@ -222,7 +221,7 @@ public class SimsHud : MonoBehaviour
         if (title != null) title.text = "Your rooms";
         if (meta != null) meta.text = $"{Household.MemberName} · single agents";
         var back = lot.Find("BackButton")?.GetComponent<Button>();
-        if (back != null) back.onClick.AddListener(() => LoadScene(HQScene, false));
+        if (back != null) back.onClick.AddListener(() => LoadScene(HQScene, null));
     }
 
     void OnDestroy()
@@ -436,7 +435,13 @@ public class SimsHud : MonoBehaviour
         }
         if (id == "build")
         {
-            Notify("Build mode", "Build mode opens with the construction site: Claude Code sessions will build here. Coming next.", Okay);
+            // Build mode is Claude Code's construction site.
+            if (navigator != null)
+            {
+                navigator.GoToConstruction();
+                Notify("Build mode", "Claude Code's construction site: channels are job sites, sessions are crews, routines are cranes.", TabOn);
+            }
+            else LoadScene(HQScene, "construction");
             return;
         }
         mode = id;
@@ -486,17 +491,23 @@ public class SimsHud : MonoBehaviour
     public const string HQScene = "Simgentic_HQ";
     public const string RoomsScene = "Simgentic_Rooms";
 
-    static void LoadScene(string scene, bool commerce)
+    static void LoadScene(string scene, string district)
     {
         if (!Application.CanStreamedLevelBeLoaded(scene)) { Debug.LogWarning($"[Hud] Scene {scene} is not in the build."); return; }
         SimSelection.Clear();
-        CityNavigator.StartInCommerce = commerce;
+        CityNavigator.StartDistrict = district;
         SceneManager.LoadScene(scene);
     }
 
     public void OpenPie(Vector2 screen, SimAgent sim)
     {
         if (sim == null || sim.Profile == null) return;
+        if (sim.Profile.id.StartsWith("crew:") || sim.Profile.id.StartsWith("foreman:"))
+        {
+            // Construction workers have their own menu (ConstructionDistrict).
+            FindAnyObjectByType<ConstructionDistrict>()?.Tapped(screen, sim, null);
+            return;
+        }
         var acts = sim.kind == SimAgent.Kind.Coworker ? CoworkerActions(sim)
                  : !string.IsNullOrEmpty(sim.Profile.agentKind) ? RoomAgentActions(sim)
                  : AgentActions(sim);

@@ -97,6 +97,7 @@ namespace Simgentic.EditorTools
             EnsureSimAssets();
             var interior = BuildInterior(scene, new Vector3(1000f, 0f, 0f));
             var commerce = BuildCommerce(scene, floors, simController);
+            var construction = BuildConstruction(scene, floors, simController);
             var canvas = BuildSimsCanvas(floors);
             var plumbob = new GameObject("SimSelection").AddComponent<SimSelection>();
             var plumbobSo = new SerializedObject(plumbob);
@@ -119,6 +120,7 @@ namespace Simgentic.EditorTools
             navSo.FindProperty("tower").objectReferenceValue = floors;
             navSo.FindProperty("interior").objectReferenceValue = interior;
             navSo.FindProperty("commerce").objectReferenceValue = commerce;
+            navSo.FindProperty("construction").objectReferenceValue = construction;
             navSo.FindProperty("cam").objectReferenceValue = cam;
             navSo.FindProperty("uiRoot").objectReferenceValue = canvas;
             navSo.ApplyModifiedPropertiesWithoutUndo();

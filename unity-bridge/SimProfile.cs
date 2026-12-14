@@ -167,6 +167,162 @@ public class SimProfile
         return p;
     }
 
+    // ---- Construction district ----------------------------------------------------------------------
+
+    public static Color SiteColor(string name)
+    {
+        switch (name)
+        {
+            case "blue": return new Color(0.31f, 0.62f, 0.95f);
+            case "magenta": return new Color(0.88f, 0.38f, 0.78f);
+            case "violet": return new Color(0.62f, 0.48f, 0.95f);
+            case "green": return new Color(0.36f, 0.82f, 0.44f);
+            case "red": return new Color(0.90f, 0.36f, 0.33f);
+            case "orange": return new Color(0.96f, 0.58f, 0.22f);
+            case "yellow": return new Color(0.95f, 0.80f, 0.25f);
+            case "teal": return new Color(0.18f, 0.77f, 0.71f);
+            default: return ParseColor(name, new Color(0.62f, 0.66f, 0.72f));
+        }
+    }
+
+    public static string ShortDate(string iso) => !string.IsNullOrEmpty(iso) && iso.Length >= 10 ? iso.Substring(0, 10) : "?";
+
+    /// <summary>How far along a job site is (0..1): activity and saved files, the way a building rises.</summary>
+    public static float SiteProgress(TowerFloors.Site s) => Mathf.Clamp01(s.messages / 160f * 0.6f + s.files / 100f * 0.4f);
+
+    public static int SiteFloors(TowerFloors.Site s) => 1 + Mathf.Clamp(s.messages / 20 + s.files / 25, 0, 9);
+
+    public static SimProfile ForForeman(TowerFloors.Site s, int crews)
+    {
+        var p = new SimProfile
+        {
+            kind = SimAgent.Kind.Agent,
+            id = "foreman:" + s.id,
+            name = string.IsNullOrEmpty(s.foreman) ? "Foreman" : s.foreman,
+            subtitle = $"Foreman · {s.name}",
+            color = new Color(0.98f, 0.80f, 0.18f),
+            traitsTabName = "Crew",
+            mood = s.paused ? "Tense" : "Focused",
+            moodReason = s.paused ? "The site is paused." : $"Running the {s.name} site.",
+            moodColor = s.paused ? new Color(0.90f, 0.33f, 0.28f) : new Color(0.23f, 0.82f, 0.44f),
+        };
+        FillSite(p, s, crews);
+        return p;
+    }
+
+    public static SimProfile ForCrew(TowerFloors.Crew c, TowerFloors.Site s, int index)
+    {
+        var p = new SimProfile
+        {
+            kind = SimAgent.Kind.Agent,
+            id = "crew:" + c.id,
+            name = $"Crew {index + 1}",
+            subtitle = $"Session {ShortDate(c.startedAt)} · {c.turns} turns",
+            color = new Color(0.96f, 0.52f, 0.16f),
+            traitsTabName = "Job",
+            mood = "Focused",
+            moodReason = c.fromRoutine ? "Sent by a routine." : "On the job.",
+            moodColor = new Color(0.23f, 0.82f, 0.44f),
+            needs = new[]
+            {
+                new TowerFloors.Need { id = "effort", label = "Effort", value = Mathf.Clamp01(c.turns / 200f) },
+                new TowerFloors.Need { id = "focus", label = "Focus", value = 1f },
+                new TowerFloors.Need { id = "energy", label = "Energy", value = 1f },
+            },
+        };
+        p.traits.Add(new Line { icon = "►", label = "Claude Code session", detail = $"Started {ShortDate(c.startedAt)}" });
+        p.traits.Add(new Line { icon = "►", label = $"{c.turns} transcript turns", detail = c.fromRoutine ? "Started by a routine" : "Started by you" });
+        if (s != null)
+        {
+            p.career.Add(new Line { icon = "■", label = $"Working at {s.name}", detail = $"Site assigned by time: the export doesn't link sessions to channels." });
+            if (!string.IsNullOrEmpty(s.foreman)) p.relationships.Add(new Line { icon = "●", label = s.foreman, detail = "Foreman", value = 0.6f });
+        }
+        p.relationships.Add(new Line { icon = "♥", label = Household.MemberName, detail = "Client", value = 0.5f });
+        return p;
+    }
+
+    public static SimProfile ForSite(TowerFloors.Site s, int crews)
+    {
+        var p = new SimProfile
+        {
+            kind = SimAgent.Kind.Agent,
+            id = "site:" + s.id,
+            name = s.name,
+            subtitle = string.IsNullOrEmpty(s.topic) ? "Job site" : s.topic,
+            color = SiteColor(s.color),
+            traitsTabName = "Crew",
+            mood = s.archived ? "Fine" : s.paused ? "Tense" : SiteProgress(s) > 0.6f ? "Inspired" : "Focused",
+            moodReason = s.archived ? "Archived." : s.paused ? "Work is paused." : $"Last activity {ShortDate(s.lastActivity)}.",
+            moodColor = s.paused ? new Color(0.90f, 0.33f, 0.28f) : new Color(0.23f, 0.82f, 0.44f),
+        };
+        FillSite(p, s, crews);
+        return p;
+    }
+
+    static void FillSite(SimProfile p, TowerFloors.Site s, int crews)
+    {
+        p.needs = new[]
+        {
+            new TowerFloors.Need { id = "progress", label = "Progress", value = SiteProgress(s) },
+            new TowerFloors.Need { id = "activity", label = "Activity", value = Mathf.Clamp01(s.messages / 100f) },
+            new TowerFloors.Need { id = "materials", label = "Materials", value = Mathf.Clamp01(s.files / 60f) },
+            new TowerFloors.Need { id = "memory", label = "Memory", value = Mathf.Clamp01(s.memoryFiles / 3f) },
+        };
+        p.traits.Add(new Line { icon = "●", label = string.IsNullOrEmpty(s.foreman) ? "No foreman" : s.foreman, detail = "Foreman (the channel's agent)" });
+        p.traits.Add(new Line { icon = "●", label = $"{crews} crew{(crews == 1 ? "" : "s")}", detail = "Claude Code sessions" });
+        p.career.Add(new Line { icon = "■", label = $"{SiteFloors(s)} floor{(SiteFloors(s) == 1 ? "" : "s")} built", detail = $"{s.messages} messages · {s.files} files saved" });
+        p.career.Add(new Line { icon = "○", label = $"Broke ground {ShortDate(s.createdAt)}", detail = $"Last activity {ShortDate(s.lastActivity)}" });
+        if (s.memoryFiles > 0) p.career.Add(new Line { icon = "►", label = $"{s.memoryFiles} memory file{(s.memoryFiles == 1 ? "" : "s")}", detail = "What the crew remembers" });
+        p.relationships.Add(new Line { icon = "♥", label = Household.MemberName, detail = "Client", value = 0.6f });
+    }
+
+    public static SimProfile ForCrane(TowerFloors.Crane r)
+    {
+        float ok = r.runs > 0 ? r.succeeded / (float)r.runs : 1f;
+        var p = new SimProfile
+        {
+            kind = SimAgent.Kind.Agent,
+            id = "crane:" + r.id,
+            name = r.name,
+            subtitle = "Tower crane · scheduled routine",
+            color = new Color(0.95f, 0.75f, 0.15f),
+            traitsTabName = "Schedule",
+            mood = !r.enabled ? "Bored" : r.runs == 0 ? "Fine" : ok >= 0.99f ? "Focused" : "Uncomfortable",
+            moodReason = !r.enabled ? "Switched off." : r.runs == 0 ? "Waiting for its first run." : ok >= 0.99f ? "Every run succeeded." : "Some runs failed.",
+            moodColor = !r.enabled ? new Color(0.90f, 0.76f, 0.23f) : ok >= 0.99f ? new Color(0.23f, 0.82f, 0.44f) : new Color(0.90f, 0.76f, 0.23f),
+            needs = new[]
+            {
+                new TowerFloors.Need { id = "reliability", label = "Reliability", value = ok },
+                new TowerFloors.Need { id = "workload", label = "Workload", value = Mathf.Clamp01(r.runs / 20f) },
+            },
+        };
+        p.traits.Add(new Line { icon = "○", label = CronText(r.cron, r.runOnceAt), detail = string.IsNullOrEmpty(r.cron) ? "" : $"cron {r.cron} (UTC)" });
+        p.traits.Add(new Line { icon = "►", label = r.enabled ? "Enabled" : "Disabled", detail = "" });
+        p.career.Add(new Line { icon = "■", label = $"{r.runs} run{(r.runs == 1 ? "" : "s")}, {r.succeeded} succeeded", detail = string.IsNullOrEmpty(r.lastRunAt) ? "Never run" : $"Last run {ShortDate(r.lastRunAt)}: {r.lastStatus}" });
+        if (!string.IsNullOrEmpty(r.foreman)) p.relationships.Add(new Line { icon = "●", label = r.foreman, detail = "Operator", value = 0.6f });
+        return p;
+    }
+
+    /// <summary>"43 9,15 * * *" → "Daily at 09:43 and 15:43 (UTC)". Plain cases only; otherwise the raw cron.</summary>
+    public static string CronText(string cron, string runOnceAt)
+    {
+        if (string.IsNullOrEmpty(cron)) return string.IsNullOrEmpty(runOnceAt) ? "No schedule" : $"Once, {ShortDate(runOnceAt)}";
+        var f = cron.Trim().Split(' ');
+        if (f.Length == 5 && f[2] == "*" && f[3] == "*" && int.TryParse(f[0], out int min))
+        {
+            var hours = f[1].Split(',');
+            var times = new List<string>();
+            foreach (var h in hours) if (int.TryParse(h, out int hh)) times.Add($"{hh:00}:{min:00}");
+            if (times.Count == hours.Length && times.Count > 0)
+            {
+                string when = string.Join(" and ", times);
+                string days = f[4] == "*" ? "Daily" : f[4] == "1-5" ? "Weekdays" : $"Days {f[4]}";
+                return $"{days} at {when} (UTC)";
+            }
+        }
+        return $"Schedule {cron}";
+    }
+
     public static string FriendLabel(float v) =>
         v >= 0.8f ? "Best friend" : v >= 0.55f ? "Good friend" : v >= 0.3f ? "Friend" : v >= 0.1f ? "Acquaintance" : "Stranger";
 

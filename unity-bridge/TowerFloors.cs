@@ -21,7 +21,7 @@ public class TowerFloors : MonoBehaviour
 {
     // ---- Manifest contract (JsonUtility; mirrors scripts/import-claude-export.mjs) ------------
 
-    [Serializable] public class CityManifest { public int version; public Tower tower; public Agency[] agencies; public ObjectDef[] objects; public Commerce commerce; public Household household; public Catalog catalog; }
+    [Serializable] public class CityManifest { public int version; public Tower tower; public Agency[] agencies; public ObjectDef[] objects; public Commerce commerce; public Household household; public Catalog catalog; public Construction construction; }
     [Serializable] public class Tower { public Floor[] floors; public Penthouse penthouse; }
     [Serializable] public class Penthouse { public int memoryFiles; }
     [Serializable]
@@ -84,6 +84,23 @@ public class TowerFloors : MonoBehaviour
     [Serializable] public class TraitDef { public string id; public string label; public string icon; public float roam; public float social; public float pace; public string[] idle; }
     [Serializable] public class VenueDef { public string id; public string name; public string kind; public string color; public string description; public int regulars; }
     [Serializable] public class SkillDef { public string id; public string label; public string kind; }
+
+    // Construction district (scripts/import-claude-export.mjs, claude_code_cloud)
+    [Serializable] public class Construction { public Site[] sites; public Crew[] crews; public Crane[] cranes; }
+    [Serializable]
+    public class Site
+    {
+        public string id; public string name; public string topic; public string color;
+        public string createdAt; public string firstActivity; public string lastActivity;
+        public int messages; public int files; public int memoryFiles; public string foreman; public bool paused; public bool archived;
+    }
+    [Serializable] public class Crew { public string id; public string startedAt; public int turns; public string siteId; public bool fromRoutine; }
+    [Serializable]
+    public class Crane
+    {
+        public string id; public string name; public string cron; public string runOnceAt; public bool enabled;
+        public int runs; public int succeeded; public string lastRunAt; public string lastStatus; public string foreman;
+    }
 
     [Serializable] public class Agency { public string projectId; public int floor; public Chat[] chats; }
     [Serializable] public class Chat { public string id; public string title; public string createdAt; public string updatedAt; public int messages; }

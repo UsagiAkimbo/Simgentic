@@ -29,6 +29,7 @@ public class CityNavigator : MonoBehaviour
     [SerializeField] TowerFloors tower;
     [SerializeField] FloorInterior interior;
     [SerializeField] CommerceDistrict commerce;
+    [SerializeField] ConstructionDistrict construction;
     [SerializeField] Camera cam;
     [SerializeField] RectTransform uiRoot;
 
@@ -51,13 +52,19 @@ public class CityNavigator : MonoBehaviour
     [SerializeField] Vector2 commercePanX = new Vector2(105f, 290f);
     [SerializeField] Vector2 commercePanZ = new Vector2(-60f, -5f);
 
+    [Header("Construction orbit")]
+    [SerializeField] float constructionPitch = 32f;
+    [SerializeField] float constructionDistance = 110f;
+    [SerializeField] Vector2 constructionPanX = new Vector2(-270f, -80f);
+    [SerializeField] Vector2 constructionPanZ = new Vector2(-70f, 70f);
+
     [Header("Transitions")]
     [SerializeField] float fadeSeconds = 0.35f;
 
-    public enum Mode { City, Floor, Commerce }
+    public enum Mode { City, Floor, Commerce, Construction }
 
-    /// <summary>Set before loading the HQ scene to open on the Commerce district (map from another scene).</summary>
-    public static bool StartInCommerce;
+    /// <summary>Set before loading the HQ scene to open on a district ("commerce", "construction") from another scene.</summary>
+    public static string StartDistrict;
     public Mode Current { get; private set; } = Mode.City;
     public int SelectedFloor { get; private set; } = -1;
 
@@ -79,6 +86,7 @@ public class CityNavigator : MonoBehaviour
     {
         if (cam == null) cam = Camera.main;
         if (commerce == null) commerce = FindAnyObjectByType<CommerceDistrict>();
+        if (construction == null) construction = FindAnyObjectByType<ConstructionDistrict>();
         pivotGoal = pivot; distanceGoal = distance;
         if (uiRoot != null)
         {
@@ -103,10 +111,12 @@ public class CityNavigator : MonoBehaviour
 
     System.Collections.IEnumerator Start()
     {
-        if (!StartInCommerce) yield break;
-        StartInCommerce = false;
+        if (string.IsNullOrEmpty(StartDistrict)) yield break;
+        var district = StartDistrict;
+        StartDistrict = null;
         yield return null; // let the manifest and the district settle first
-        GoToCommerce();
+        if (district == "commerce") GoToCommerce();
+        else if (district == "construction") GoToConstruction();
     }
 
     static SimsHud Hud => SimsHud.Instance;
@@ -185,9 +195,38 @@ public class CityNavigator : MonoBehaviour
         }));
     }
 
+    /// <summary>The Construction district: Claude Code's job sites and cranes (also where Build mode leads).</summary>
+    public void GoToConstruction()
+    {
+        if (busy || Current == Mode.Construction || construction == null) return;
+        HidePanel();
+        SimSelection.Clear();
+        StartCoroutine(Transition(() =>
+        {
+            if (Current == Mode.City) SaveTowerOrbit();
+            Current = Mode.Construction;
+            follow = null;
+            if (card != null) card.SetActive(false);
+            pivot = pivotGoal = construction.Pivot;
+            yaw = 0f; pitch = constructionPitch;
+            distance = distanceGoal = constructionDistance;
+            ApplyOrbit(true);
+            int crews = 0;
+            var foremen = new List<SimAgent>();
+            foreach (var s in construction.Sims)
+            {
+                if (s.Profile == null) continue;
+                if (s.Profile.id.StartsWith("crew:")) crews++;
+                else if (foremen.Count < 6) foremen.Add(s);
+            }
+            ShowHud("Construction site", $"Claude Code · {construction.SiteCount} job sites · {crews} crews · {construction.CraneCount} cranes");
+            Hud?.ShowHousehold(foremen, "Foremen");
+        }));
+    }
+
     void Back()
     {
-        if (Current == Mode.Floor || Current == Mode.Commerce) GoToTower();
+        if (Current != Mode.City) GoToTower();
     }
 
     void ShowHud(string title, string meta)
@@ -233,20 +272,15 @@ public class CityNavigator : MonoBehaviour
         if (busy) return;
         if (Current == Mode.Floor) HandleFloorInput();
         else HandleOrbitInput();
-        if (Current == Mode.Commerce && follow != null)
-        {
-            var p = follow.transform.position + Vector3.up * 2.5f;
-            p.x = Mathf.Clamp(p.x, commercePanX.x, commercePanX.y);
-            p.z = Mathf.Clamp(p.z, commercePanZ.x, commercePanZ.y);
-            pivotGoal = p;
-        }
+        if ((Current == Mode.Commerce || Current == Mode.Construction) && follow != null)
+            pivotGoal = ClampPan(follow.transform.position + Vector3.up * 2.5f);
         if (Current != Mode.Floor) ApplyOrbit(false);
     }
 
     void HandleOrbitInput()
     {
-        bool shop = Current == Mode.Commerce;
-        float dMin = shop ? commerceMinDistance : minDistance, dMax = shop ? commerceMaxDistance : maxDistance;
+        bool shop = Current == Mode.Commerce || Current == Mode.Construction;
+        float dMin = shop ? commerceMinDistance : minDistance, dMax = shop ? (Current == Mode.Construction ? 220f : commerceMaxDistance) : maxDistance;
         float pMin = shop ? commerceMinPitch : minPitch, pMax = shop ? commerceMaxPitch : maxPitch;
 
         var pointer = Pointer.current;
@@ -296,7 +330,8 @@ public class CityNavigator : MonoBehaviour
         {
             pressing = false;
             if (dragged) return;
-            if (shop) CommerceTap(pos);
+            if (Current == Mode.Construction) ConstructionTap(pos);
+            else if (shop) CommerceTap(pos);
             else TapAt(pos);
         }
     }
@@ -308,9 +343,7 @@ public class CityNavigator : MonoBehaviour
         float k = distance * 0.0018f;
         follow = null;
         var p = pivotGoal - (right * delta.x + fwd * delta.y) * k;
-        p.x = Mathf.Clamp(p.x, commercePanX.x, commercePanX.y);
-        p.z = Mathf.Clamp(p.z, commercePanZ.x, commercePanZ.y);
-        pivotGoal = pivot = p;
+        pivotGoal = pivot = ClampPan(p);
     }
 
     // Right-drag (mouse) or Q / E rotate around the street.
@@ -330,10 +363,33 @@ public class CityNavigator : MonoBehaviour
         }
     }
 
-    /// <summary>Glide the camera to a Sim (household portraits). Street only; floors have a fixed camera.</summary>
+    Vector3 ClampPan(Vector3 p)
+    {
+        bool site = Current == Mode.Construction;
+        var px = site ? constructionPanX : commercePanX;
+        var pz = site ? constructionPanZ : commercePanZ;
+        p.x = Mathf.Clamp(p.x, px.x, px.y);
+        p.z = Mathf.Clamp(p.z, pz.x, pz.y);
+        return p;
+    }
+
+    void ConstructionTap(Vector2 screen)
+    {
+        if (Physics.Raycast(cam.ScreenPointToRay(screen), out var hit, 3000f))
+        {
+            var sim = hit.collider.GetComponentInParent<SimAgent>();
+            var target = sim == null ? hit.collider.GetComponentInParent<ConstructionDistrict.Target>() : null;
+            if ((sim != null || target != null) && construction != null) { HidePanel(); construction.Tapped(screen, sim, target); return; }
+        }
+        SimSelection.Clear();
+        Hud?.HideSim();
+        Hud?.ClosePie();
+    }
+
+    /// <summary>Glide the camera to a Sim (household portraits). Streets and sites; floors have a fixed camera.</summary>
     public void FocusOn(SimAgent sim)
     {
-        if (sim == null || Current != Mode.Commerce) return;
+        if (sim == null || (Current != Mode.Commerce && Current != Mode.Construction)) return;
         follow = sim;
         distanceGoal = Mathf.Min(distanceGoal, 30f);
     }

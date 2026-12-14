@@ -441,7 +441,7 @@ namespace Simgentic.EditorTools
             Pill("Dist_Rooms", map, "Your rooms · single agents", 0.06f, 0.65f, 0.94f, 0.81f, HudLine, Ink, 30f);
             Pill("Dist_HQ", map, "Projects Tower · your Agencies", 0.06f, 0.46f, 0.94f, 0.62f, HudLine, Ink, 30f);
             Pill("Dist_Commerce", map, "Commerce district · your chats", 0.06f, 0.27f, 0.94f, 0.43f, HudLine, Ink, 30f);
-            Pill("Dist_Construction", map, "Construction site · Claude Code (soon)", 0.06f, 0.08f, 0.94f, 0.24f, new Color(1f, 1f, 1f, 0.05f), Quiet, 28f);
+            Pill("Dist_Construction", map, "Construction site · Claude Code", 0.06f, 0.08f, 0.94f, 0.24f, HudLine, Ink, 30f);
 
             // Pie menu: a full-screen catcher (tap outside closes) with options around a centre.
             var pie = Panel("PieMenu", root, 0f, 0f, 1f, 1f, new Color(0f, 0f, 0f, 0.18f));
@@ -489,6 +489,9 @@ namespace Simgentic.EditorTools
         [MenuItem("Tools/Simgentic/HQ/Debug: Go to Commerce", priority = 303)]
         static void DebugCommerce() { var n = Nav(); if (n != null) n.GoToCommerce(); }
 
+        [MenuItem("Tools/Simgentic/HQ/Debug: Go to Construction", priority = 303)]
+        static void DebugConstruction() { var n = Nav(); if (n != null) n.GoToConstruction(); }
+
         [MenuItem("Tools/Simgentic/HQ/Debug: Select a Sim + Pie", priority = 304)]
         static void DebugSelectSim()
         {
@@ -496,6 +499,8 @@ namespace Simgentic.EditorTools
             var sims = new List<SimAgent>();
             var district = Object.FindAnyObjectByType<CommerceDistrict>();
             if (n.Current == CityNavigator.Mode.Commerce && district != null) sims.AddRange(district.Sims);
+            var site = Object.FindAnyObjectByType<ConstructionDistrict>();
+            if (n.Current == CityNavigator.Mode.Construction && site != null) sims.AddRange(site.Sims);
             var room = Object.FindAnyObjectByType<FloorInterior>();
             if (n.Current == CityNavigator.Mode.Floor && room != null) sims.AddRange(room.Agents);
             SimAgent pick = null; float best = float.MaxValue;
