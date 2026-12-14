@@ -512,12 +512,12 @@ namespace Simgentic.EditorTools
         static void DebugNextStage()
         {
             string id = null;
-            foreach (var s in Object.FindObjectsByType<SimAgent>(FindObjectsInactive.Exclude))
+            foreach (var s in SimAgent.All)
             {
                 id = StageRunner.AgentIdOf(s.Profile);
                 if (id != null) break;
             }
-            if (id == null) { var sb = new System.Text.StringBuilder(); foreach (var s in Object.FindObjectsByType<SimAgent>(FindObjectsInactive.Exclude)) sb.Append(s.name).Append("=").Append(s.Profile == null ? "null" : s.Profile.id).Append("; "); Debug.Log("[Simgentic] No agent here takes work orders. " + sb.ToString().Substring(0, System.Math.Min(600, sb.Length))); return; }
+            if (id == null) { var sb = new System.Text.StringBuilder(); foreach (var s in SimAgent.All) sb.Append(s.name).Append("=").Append(s.Profile == null ? "null" : s.Profile.id).Append("; "); Debug.Log("[Simgentic] No agent here takes work orders. " + sb.ToString().Substring(0, System.Math.Min(600, sb.Length))); return; }
             var st = DebugStages[debugStage % DebugStages.Length];
             debugStage++;
             var msg = new StageRunner.StageMsg { agentId = id, stage = st.stage, status = st.status, note = st.note, waitingFor = st.status == "waiting" ? st.stage : "", pass = st.pass };

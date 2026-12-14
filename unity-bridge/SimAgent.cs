@@ -41,6 +41,12 @@ public class SimAgent : MonoBehaviour
 
     public enum Autonomy { Pause, Play, Fast }
     public static Autonomy Speed { get; private set; } = Autonomy.Play;
+    /// <summary>Every enabled Sim. Object.FindObjectsByType can't see them: it skips objects with
+    /// HideFlags.DontSave, which is how runtime Sims are spawned.</summary>
+    public static readonly System.Collections.Generic.List<SimAgent> All = new System.Collections.Generic.List<SimAgent>();
+
+    void OnDisable() => All.Remove(this);
+
     public static float WorldSpeed => Speed == Autonomy.Pause ? 0f : Speed == Autonomy.Fast ? 2f : 1f;
     public static event System.Action<Autonomy> SpeedChanged;
 
@@ -78,6 +84,7 @@ public class SimAgent : MonoBehaviour
 
     void OnEnable()
     {
+        if (!All.Contains(this)) All.Add(this);
         // Each Sim starts somewhere else in its clip so a crowd doesn't move in lockstep.
         if (animator != null && animator.runtimeAnimatorController != null)
         {

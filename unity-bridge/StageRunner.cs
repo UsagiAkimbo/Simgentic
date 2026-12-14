@@ -82,7 +82,7 @@ public class StageRunner : MonoBehaviour
     public static SimAgent Find(string agentId)
     {
         var parts = agentId.Split(':');
-        foreach (var s in FindObjectsByType<SimAgent>(FindObjectsInactive.Exclude))
+        foreach (var s in SimAgent.All)
         {
             var p = s.Profile;
             if (p == null) continue;
@@ -203,7 +203,7 @@ public class StageRunner : MonoBehaviour
             label.transform.rotation = Quaternion.LookRotation(label.transform.position - cam.position, cam.up);
             float pulse = waiting ? 1f + 0.12f * Mathf.Sin(Time.unscaledTime * 5f) : 1f;
             float dist = Vector3.Distance(cam.position, label.transform.position);
-            label.transform.localScale = Vector3.one * Mathf.Clamp(dist / 14f, 0.6f, 6f) * pulse / Mathf.Max(0.01f, transform.lossyScale.y);
+            label.transform.localScale = Vector3.one * Mathf.Clamp(dist / 21f, 0.5f, 4f) * pulse / Mathf.Max(0.01f, transform.lossyScale.y);
         }
 
         if (doneTimer > 0f)
