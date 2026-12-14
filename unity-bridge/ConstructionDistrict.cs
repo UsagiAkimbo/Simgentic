@@ -521,8 +521,6 @@ public class ConstructionDistrict : MonoBehaviour, StageRunner.IStationProvider
             options.Add(("Visit the foreman", () => VisitForeman(id)));
             options.Add(("Send a work order…", () => HostBridge.Send("work.open", "site:" + id)));
             options.Add(("Work history", () => HostBridge.Send("work.history", "site:" + id)));
-            // A project folder on your PC (the local runner): its real Claude Code jobs.
-            if (id.StartsWith("ws:")) options.Add(("Claude Code jobs", () => HostBridge.Send("jobs.open", id.Substring(3))));
         }
         hud.OpenMenu(screen, profile.name, options);
     }

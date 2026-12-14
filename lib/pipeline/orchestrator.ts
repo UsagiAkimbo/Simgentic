@@ -130,22 +130,7 @@ export class Pipeline {
           const ids = d.ids && d.ids.length ? new Set(d.ids) : null;
           for (const a of t.actions) {
             if (a.state !== "pending") continue;
-            if (!ids || ids.has(a.id)) {
-              a.state = "approved";
-              if (a.tool === "dispatch_work_order" && this.charter.workspace) {
-                // The hand-off is real: a job for the runner on the owner's PC.
-                const { createJob } = await import("@/lib/runner");
-                const job = await createJob({
-                  kind: "work", member: t.member, workspaceId: this.charter.workspace.id,
-                  title: String(a.input.title ?? "Work order").slice(0, 160), prompt: String(a.input.work_order ?? ""),
-                  source: { agentId: t.agentId, taskId: t.id, actionId: a.id },
-                });
-                a.jobId = job.id;
-                a.note = `Sent to Claude Code on your PC (${this.charter.workspace.name}). It works on a new branch; nothing merges until you say so.`;
-              } else {
-                a.note = "Approved. No live channel is connected yet, so copy it from here and send it yourself.";
-              }
-            }
+            if (!ids || ids.has(a.id)) { a.state = "approved"; a.note = "Approved. No live channel is connected yet, so copy it from here and send it yourself."; }
             else { a.state = "rejected"; a.note = "Not approved."; }
           }
           t.stage = "done";
@@ -284,7 +269,7 @@ ${oneWay.length ? `One-way actions (${oneWay.join(", ")}) are never carried out 
     // Queue one-way actions from this attempt only (a rework replaces the earlier queue).
     t.actions = t.actions.filter((a) => a.state !== "pending");
     const queued: PendingAction[] = [];
-    const tools = toolDefs(c.tools, c.workspace);
+    const tools = toolDefs(c.tools);
     const [output, ms] = await this.timed("build", async () => {
       let final = "";
       for (let turn = 0; turn < BUILD_TURNS; turn++) {
@@ -298,9 +283,8 @@ ${oneWay.length ? `One-way actions (${oneWay.join(", ")}) are never carried out 
         const results: Anthropic.ToolResultBlockParam[] = [];
         for (const b of msg.content) {
           if (b.type !== "tool_use") continue;
-          if (b.name === "explore_code") this.emit({ type: "stage", taskId: t.id, agentId: t.agentId, stage: "build", status: "running", note: "Reading the project's code on your PC…" });
-          const out = await runTool(b.name, (b.input ?? {}) as Record<string, unknown>, { member: t.member, agentId: t.agentId, taskId: t.id, queue: (a) => queued.push(a), workspace: c.workspace });
-          if (b.name !== "explore_code") this.emit({ type: "stage", taskId: t.id, agentId: t.agentId, stage: "build", status: "running", note: b.name === "save_to_files" ? "Filing a document…" : "Queued an action for your approval…" });
+          const out = await runTool(b.name, (b.input ?? {}) as Record<string, unknown>, { member: t.member, agentId: t.agentId, taskId: t.id, queue: (a) => queued.push(a) });
+          this.emit({ type: "stage", taskId: t.id, agentId: t.agentId, stage: "build", status: "running", note: b.name === "save_to_files" ? "Filing a document…" : "Queued an action for your approval…" });
           results.push({ type: "tool_result", tool_use_id: b.id, content: out });
         }
         messages.push({ role: "user", content: results });

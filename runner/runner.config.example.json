@@ -1,7 +1,0 @@
-{
-  "server": "http://localhost:3000",
-  "model": "claude-sonnet-5-5",
-  "workspaces": [
-    { "id": "roughriders", "name": "Roughriders", "path": "D:\\Unity Projects\\Roughriders" }
-  ]
-}

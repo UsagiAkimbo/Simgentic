@@ -6,7 +6,6 @@ import UnityCanvas, { UnityCanvasHandle, UnityUiEvent } from "@/components/Unity
 import MemberPicker, { PublicMember } from "@/components/MemberPicker";
 import AgentPanel, { AgentMode } from "@/components/AgentPanel";
 import AgentPicker, { KindCard } from "@/components/AgentPicker";
-import JobsPanel from "@/components/JobsPanel";
 import LifePanel from "@/components/LifePanel";
 import MeetingRoomPanel from "@/components/MeetingRoomPanel";
 import WorkOrderPanel, { StageEvent, WorkTab } from "@/components/WorkOrderPanel";
@@ -26,7 +25,6 @@ import WorkOrderPanel, { StageEvent, WorkTab } from "@/components/WorkOrderPanel
 //   agent.hire                     → the agent picker: hiring adds a furnished default room
 //   agency.meeting <floor>         → the Agency meeting room: a goal for the whole team
 //   life.settings                  → agent life & the household's daily growth budget
-//   jobs.open <workspace id>       → Claude Code jobs on your PC (the local runner)
 //   work.open | work.history | work.trust  <agent id>
 //                                  → work orders: the agent pipeline (components/WorkOrderPanel.tsx).
 //                                    Each stage goes back to Unity (SetAgentStage) so the agent's
@@ -56,7 +54,6 @@ export default function HQPage() {
   const [hireBusy, setHireBusy] = useState(false);
   const [meeting, setMeeting] = useState<number | null>(null);
   const [life, setLife] = useState(false);
-  const [jobs, setJobs] = useState<{ workspaceId?: string; jobId?: string } | null>(null);
   const [autonomy, setAutonomy] = useState("play");
   const [lastActivity, setLastActivity] = useState<string | null>(null);
   const lifeBusy = useRef(false);
@@ -273,9 +270,6 @@ export default function HQPage() {
         case "life.settings":
           setLife(true);
           break;
-        case "jobs.open":
-          if (e.value) { setPanel(null); setWork(null); setJobs({ workspaceId: e.value }); }
-          break;
         case "agent.hire":
           openHire();
           break;
@@ -319,14 +313,12 @@ export default function HQPage() {
         </button>
       )}
       {work && (
-        <WorkOrderPanel key={work.agentId} agentId={work.agentId} tab={work.tab} onClose={() => setWork(null)} onEvent={onStage} onSpend={pushFunds}
-          onOpenJob={(jobId) => setJobs({ jobId })} />
+        <WorkOrderPanel key={work.agentId} agentId={work.agentId} tab={work.tab} onClose={() => setWork(null)} onEvent={onStage} onSpend={pushFunds} />
       )}
       {meeting !== null && (
         <MeetingRoomPanel floor={meeting} onClose={() => setMeeting(null)} onEvent={onStage} onSpend={pushFunds}
           onOpenWork={(agentId) => { setMeeting(null); setWork({ agentId, tab: "order" }); }} />
       )}
-      {jobs && <JobsPanel workspaceId={jobs.workspaceId} jobId={jobs.jobId} onClose={() => setJobs(null)} />}
       {life && <LifePanel autonomy={autonomy} lastActivity={lastActivity} onClose={() => setLife(false)} />}
       {hiring && (
         <AgentPicker

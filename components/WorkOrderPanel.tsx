@@ -13,7 +13,7 @@ export type WorkTab = "order" | "history" | "trust" | "memory";
 type Stage = "brief" | "restate" | "premise" | "build" | "verify" | "approve" | "done";
 type CheckResult = { check: string; pass: boolean; reason: string };
 type Attempt = { output: string; checks: CheckResult[]; pass: boolean; notes: string; at: string };
-type Action = { id: string; tool: string; summary: string; input: Record<string, unknown>; state: "pending" | "approved" | "rejected"; note?: string; jobId?: string };
+type Action = { id: string; tool: string; summary: string; input: Record<string, unknown>; state: "pending" | "approved" | "rejected"; note?: string };
 type Task = {
   id: string; agentId: string; agentName: string; brief: string; path: "light" | "full"; stage: Stage;
   status: "running" | "waiting" | "done" | "rejected" | "cancelled" | "failed";
@@ -84,8 +84,8 @@ async function sse(body: object, onEvent: (e: { type: string; [k: string]: unkno
   return error;
 }
 
-export default function WorkOrderPanel({ agentId, tab: initialTab, onClose, onEvent, onSpend, onOpenJob }: {
-  agentId: string; tab: WorkTab; onClose: () => void; onEvent: (e: StageEvent) => void; onSpend: () => void; onOpenJob?: (jobId: string) => void;
+export default function WorkOrderPanel({ agentId, tab: initialTab, onClose, onEvent, onSpend }: {
+  agentId: string; tab: WorkTab; onClose: () => void; onEvent: (e: StageEvent) => void; onSpend: () => void;
 }) {
   const [tab, setTab] = useState<WorkTab>(initialTab);
   const [agent, setAgent] = useState<Agent | null>(null);
@@ -305,8 +305,7 @@ export default function WorkOrderPanel({ agentId, tab: initialTab, onClose, onEv
                             </label>
                             {content && <pre className="mt-2 max-h-40 overflow-y-auto whitespace-pre-wrap font-sans text-slate-300">{content}</pre>}
                             {a.note && <p className="mt-1 text-xs text-slate-400">{a.note}</p>}
-                            {a.jobId && onOpenJob && <button type="button" onClick={() => onOpenJob(a.jobId!)} className="mt-1 mr-3 text-xs font-semibold text-sky-300 hover:underline">Open the Claude Code job</button>}
-                            {a.state === "approved" && content && !a.jobId && <button type="button" onClick={() => copy(a.id, content)} className="mt-1 text-xs text-sky-300 hover:underline">{copied === a.id ? "Copied" : "Copy to send it yourself"}</button>}
+                            {a.state === "approved" && content && <button type="button" onClick={() => copy(a.id, content)} className="mt-1 text-xs text-sky-300 hover:underline">{copied === a.id ? "Copied" : "Copy to send it yourself"}</button>}
                           </div>
                         );
                       })}
