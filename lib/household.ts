@@ -1,23 +1,20 @@
 // Household members: the people who share one Simgentic account while it's in testing (you, Dad,
 // Mom...). Each member gets their own rooms, agents, contacts, call log and agent memory.
 //
-// Members live in .data/household.json (gitignored), created with defaults on first use:
+// Members live under "household" in lib/db.ts (Postgres when deployed, .data/household.json
+// locally), created with defaults on first use:
 //   { "members": [ { "id": "owner", "name": "Mr. Pena", "role": "owner" }, ... ] }
 // Rename people there. A member may set a 4–8 digit PIN so the others can't open their profile;
 // only a salted hash is stored. The member cookie is an HMAC-signed id, keyed by APP_PASSWORD.
-//
-// Storage note: .data/ is local disk. On Vercel the filesystem is read-only, so a deployment needs
-// a database behind loadMembers/saveMembers (and lib/agentStore.ts) before family can use it there.
 
-import { promises as fs } from "node:fs";
-import path from "node:path";
+import { store } from "./db";
 import crypto from "node:crypto";
 
 export type Member = { id: string; name: string; role?: "owner" | "member"; pinHash?: string };
 export type PublicMember = { id: string; name: string; role: "owner" | "member"; hasPin: boolean };
 
 export const MEMBER_COOKIE = "sg_member";
-const FILE = path.join(process.cwd(), ".data", "household.json");
+const KEY = "household";
 const DEFAULT_MEMBERS: Member[] = [
   { id: "owner", name: "Mr. Pena", role: "owner" },
   { id: "dad", name: "Dad", role: "member" },
@@ -27,20 +24,16 @@ const DEFAULT_MEMBERS: Member[] = [
 export const isMemberId = (id: unknown): id is string => typeof id === "string" && /^[a-z0-9][a-z0-9_-]{0,31}$/.test(id);
 
 export async function loadMembers(): Promise<Member[]> {
-  try {
-    const data = JSON.parse(await fs.readFile(FILE, "utf8"));
-    const members = Array.isArray(data?.members) ? data.members.filter((m: Member) => isMemberId(m?.id) && typeof m.name === "string") : [];
-    if (members.length) return members;
-  } catch {
-    // first run: fall through to defaults
-  }
+  const data = await store.get<{ members?: Member[] }>(KEY);
+  const members = Array.isArray(data?.members) ? data!.members.filter((m: Member) => isMemberId(m?.id) && typeof m.name === "string") : [];
+  if (members.length) return members;
+  // first run: defaults
   await saveMembers(DEFAULT_MEMBERS);
   return DEFAULT_MEMBERS;
 }
 
 export async function saveMembers(members: Member[]): Promise<void> {
-  await fs.mkdir(path.dirname(FILE), { recursive: true });
-  await fs.writeFile(FILE, JSON.stringify({ members }, null, 2));
+  await store.put(KEY, { members });
 }
 
 export function toPublic(m: Member): PublicMember {

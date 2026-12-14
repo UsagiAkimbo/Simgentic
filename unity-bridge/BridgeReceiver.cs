@@ -298,6 +298,9 @@ public class BridgeReceiver : MonoBehaviour
     /// <summary>Host → Unity: one work-order stage event (components/WorkOrderPanel → StageRunner).</summary>
     public void SetAgentStage(string json) => StageRunner.Apply(json);
 
+    /// <summary>Host → Unity: "web" (the website: single agents only, no way into the city) or "desktop".</summary>
+    public void SetEdition(string edition) => SimsHud.SetEdition(edition);
+
     /// <summary>Host → Unity: the member's rooms (kit save + occupants), app/api/rooms.</summary>
     public void SetRooms(string json) => Household.SetRoomsJson(json);
 

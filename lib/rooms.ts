@@ -1,7 +1,7 @@
 // The Rooms district, per household member: the Room Building Starter Kit's save ("AutoSave",
 // its own JSON) and who lives in which room. Unity sends both whenever they change
 // (rooms.save / rooms.occupants) and gets them back on load (BridgeReceiver.SetRooms).
-//   .data/members/<member>/rooms.json   { save, occupants, updatedAt }
+//   members/<member>/rooms   { save, occupants, updatedAt }   (lib/db.ts)
 //
 // Hiring an agent adds its default room: templates/rooms/<kind>.json is a kit save holding one
 // furnished room. Each kind's room sits on its own spot of the office floor, so the default
@@ -10,32 +10,25 @@
 
 import { promises as fs } from "node:fs";
 import path from "node:path";
+import { safeId, store } from "./db";
 
 export type Occupant = { roomId: string; kind: string };
 export type Rooms = { save: string; occupants: Occupant[]; updatedAt: string };
 
-const ROOT = path.join(process.cwd(), ".data", "members");
 const TEMPLATES = path.join(process.cwd(), "templates", "rooms");
 const MAX_SAVE = 4 * 1024 * 1024;
 const safe = (s: string) => s.replace(/[^a-zA-Z0-9._-]+/g, "_").slice(0, 80);
-const file = (member: string) => path.join(ROOT, safe(member), "rooms.json");
+const key = (member: string) => `members/${safeId(member)}/rooms`;
 
 export async function loadRooms(member: string): Promise<Rooms> {
-  try {
-    const r = JSON.parse(await fs.readFile(file(member), "utf8"));
-    return { save: String(r.save ?? ""), occupants: Array.isArray(r.occupants) ? r.occupants : [], updatedAt: String(r.updatedAt ?? "") };
-  } catch {
-    return { save: "", occupants: [], updatedAt: "" };
-  }
+  const r = await store.get<Partial<Rooms>>(key(member));
+  if (!r) return { save: "", occupants: [], updatedAt: "" };
+  return { save: String(r.save ?? ""), occupants: Array.isArray(r.occupants) ? r.occupants : [], updatedAt: String(r.updatedAt ?? "") };
 }
 
 async function writeRooms(member: string, r: Rooms) {
   r.updatedAt = new Date().toISOString();
-  const f = file(member);
-  await fs.mkdir(path.dirname(f), { recursive: true });
-  const tmp = `${f}.${process.pid}.tmp`;
-  await fs.writeFile(tmp, JSON.stringify(r));
-  await fs.rename(tmp, f);
+  await store.put(key(member), r);
 }
 
 export async function storeSave(member: string, save: string) {

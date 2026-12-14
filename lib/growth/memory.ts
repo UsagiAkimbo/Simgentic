@@ -1,5 +1,5 @@
 // Agent life: what each agent has learned and how it's doing, per household member.
-//   .data/members/<member>/growth/<agent id>.json   (AgentGrowth)
+//   members/<member>/growth/<agent id>   (AgentGrowth, in lib/db.ts)
 //
 // Nothing here trains a model. Agents "learn" by rewriting their own notes and lessons, which
 // are fed back into every work order they run (lib/pipeline/orchestrator.ts):
@@ -13,8 +13,8 @@
 // Needs (0 = urgent, 1 = fine) are worked out from timestamps and backlog, so they keep moving
 // while nobody plays; the activities that restore them only run while the game is open.
 
-import { promises as fs } from "node:fs";
-import path from "node:path";
+import { safeId, store } from "../db";
+
 
 export type Activity = "sleep" | "play" | "huddle";
 export type Lesson = {
@@ -43,9 +43,7 @@ export type AgentGrowth = {
 };
 export type Needs = { energy: number; memory: number; practice: number; teamwork: number | null };
 
-const ROOT = path.join(process.cwd(), ".data", "members");
-const safe = (s: string) => s.replace(/[^a-zA-Z0-9._-]+/g, "_").slice(0, 80);
-const file = (member: string, agentId: string) => path.join(ROOT, safe(member), "growth", `${safe(agentId)}.json`);
+const key = (member: string, agentId: string) => `members/${safeId(member)}/growth/${safeId(agentId)}`;
 const MAX_NOTES = 20;
 const MAX_LESSONS = 40;
 
@@ -55,12 +53,8 @@ export function blankGrowth(agentId: string, name: string): AgentGrowth {
 }
 
 export async function loadGrowth(member: string, agentId: string, name = ""): Promise<AgentGrowth> {
-  try {
-    const g = JSON.parse(await fs.readFile(file(member, agentId), "utf8")) as AgentGrowth;
-    return { ...blankGrowth(agentId, name || g.name), ...g };
-  } catch {
-    return blankGrowth(agentId, name);
-  }
+  const g = await store.get<AgentGrowth>(key(member, agentId));
+  return g ? { ...blankGrowth(agentId, name || g.name), ...g } : blankGrowth(agentId, name);
 }
 
 export async function saveGrowth(member: string, g: AgentGrowth) {
@@ -72,22 +66,11 @@ export async function saveGrowth(member: string, g: AgentGrowth) {
     g.lessons = [...keep.slice(-MAX_LESSONS), ...rej];
   }
   g.log = g.log.slice(-30);
-  const f = file(member, g.agentId);
-  await fs.mkdir(path.dirname(f), { recursive: true });
-  const tmp = `${f}.${process.pid}.tmp`;
-  await fs.writeFile(tmp, JSON.stringify(g, null, 2));
-  await fs.rename(tmp, f);
+  await store.put(key(member, g.agentId), g);
 }
 
 export async function listGrowth(member: string): Promise<AgentGrowth[]> {
-  const dir = path.join(ROOT, safe(member), "growth");
-  let names: string[] = [];
-  try { names = (await fs.readdir(dir)).filter((n) => n.endsWith(".json")); } catch { return []; }
-  const out: AgentGrowth[] = [];
-  for (const n of names) {
-    try { out.push(JSON.parse(await fs.readFile(path.join(dir, n), "utf8"))); } catch { /* skip */ }
-  }
-  return out;
+  return (await store.list<AgentGrowth>(`members/${safeId(member)}/growth/`)).map((e) => e.value);
 }
 
 const hoursSince = (iso: string) => (iso ? (Date.now() - Date.parse(iso)) / 3_600_000 : Infinity);
@@ -136,25 +119,20 @@ export async function teamContext(member: string, agentIds: string[]): Promise<s
 
 // ---- Household growth budget ----------------------------------------------------------------
 
-const BUDGET_FILE = path.join(process.cwd(), ".data", "growth-budget.json");
+const BUDGET_KEY = "growth-budget";
 export type GrowthBudget = { capUsd: number; days: Record<string, number> };
 export const DEFAULT_CAP = 1;
 export const dayKey = (d = new Date()) => d.toISOString().slice(0, 10);
 
 export async function loadBudget(): Promise<GrowthBudget> {
-  try {
-    const b = JSON.parse(await fs.readFile(BUDGET_FILE, "utf8"));
-    return { capUsd: Number(b.capUsd) > 0 ? Number(b.capUsd) : DEFAULT_CAP, days: b.days ?? {} };
-  } catch {
-    return { capUsd: DEFAULT_CAP, days: {} };
-  }
+  const b = await store.get<Partial<GrowthBudget>>(BUDGET_KEY);
+  return { capUsd: Number(b?.capUsd) > 0 ? Number(b!.capUsd) : DEFAULT_CAP, days: b?.days ?? {} };
 }
 
 export async function saveBudget(b: GrowthBudget) {
   const keys = Object.keys(b.days).sort().slice(-31); // a month of history
   b.days = Object.fromEntries(keys.map((k) => [k, b.days[k]]));
-  await fs.mkdir(path.dirname(BUDGET_FILE), { recursive: true });
-  await fs.writeFile(BUDGET_FILE, JSON.stringify(b, null, 2));
+  await store.put(BUDGET_KEY, b);
 }
 
 export async function spendToday(usd: number) {

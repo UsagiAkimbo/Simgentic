@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import Anthropic from "@anthropic-ai/sdk";
 import crypto from "node:crypto";
 import { MEMBER_COOKIE, memberFromCookie } from "@/lib/household";
+import { agenciesEnabled } from "@/lib/edition";
 import { agencyOf, charterOf } from "@/lib/pipeline/charters";
 import {
   AUTONOMY, AUTONOMY_LABELS, Autonomy, Goal, agencySettings, allEnded, assignmentBrief, chairOf, goalProgress,
@@ -36,7 +37,10 @@ async function view(g: Goal) {
   return { ...g, progress: await goalProgress(g) };
 }
 
+const desktopOnly = () => NextResponse.json({ error: "Agencies are part of the desktop app." }, { status: 404 });
+
 export async function GET(req: NextRequest) {
+  if (!agenciesEnabled()) return desktopOnly();
   const member = await who(req);
   if (!member) return NextResponse.json({ error: "Choose who's playing first." }, { status: 401 });
   const floor = Number(req.nextUrl.searchParams.get("floor"));
@@ -47,6 +51,7 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  if (!agenciesEnabled()) return desktopOnly();
   const member = await who(req);
   if (!member) return NextResponse.json({ error: "Choose who's playing first." }, { status: 401 });
   const body = await req.json().catch(() => ({}));

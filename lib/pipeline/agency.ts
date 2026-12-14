@@ -14,8 +14,7 @@
 //   .data/members/<member>/work/agencies.json   { <floor>: { autonomy } }
 
 import Anthropic from "@anthropic-ai/sdk";
-import { promises as fs } from "node:fs";
-import path from "node:path";
+import { safeId, store } from "../db";
 import { AgencyInfo, charterOf } from "./charters";
 import { Cost, costOf, addCost, zeroCost } from "./pricing";
 import { loadTask, Task } from "./store";
@@ -56,51 +55,30 @@ export type Goal = {
   updatedAt: string;
 };
 
-const ROOT = path.join(process.cwd(), ".data", "members");
-const safe = (s: string) => s.replace(/[^a-zA-Z0-9._-]+/g, "_").slice(0, 80);
-const goalsDir = (member: string) => path.join(ROOT, safe(member), "work", "goals");
-
-async function writeJson(file: string, data: unknown) {
-  await fs.mkdir(path.dirname(file), { recursive: true });
-  const tmp = `${file}.${process.pid}.tmp`;
-  await fs.writeFile(tmp, JSON.stringify(data, null, 2));
-  await fs.rename(tmp, file);
-}
+const agenciesKey = (member: string) => `members/${safeId(member)}/work/agencies`;
+const goalsPrefix = (member: string) => `members/${safeId(member)}/work/goals/`;
 
 export async function agencySettings(member: string, floor: number): Promise<{ autonomy: Autonomy }> {
-  try {
-    const all = JSON.parse(await fs.readFile(path.join(ROOT, safe(member), "work", "agencies.json"), "utf8"));
-    const a = all[String(floor)]?.autonomy;
-    return { autonomy: (AUTONOMY as readonly string[]).includes(a) ? a : "plan" };
-  } catch {
-    return { autonomy: "plan" };
-  }
+  const all = await store.get<Record<string, { autonomy?: string }>>(agenciesKey(member));
+  const a = all?.[String(floor)]?.autonomy ?? "";
+  return { autonomy: (AUTONOMY as readonly string[]).includes(a) ? (a as Autonomy) : "plan" };
 }
 
 export async function setAgencyAutonomy(member: string, floor: number, autonomy: Autonomy) {
-  const file = path.join(ROOT, safe(member), "work", "agencies.json");
-  let all: Record<string, { autonomy: Autonomy }> = {};
-  try { all = JSON.parse(await fs.readFile(file, "utf8")); } catch { /* new */ }
-  all[String(floor)] = { autonomy };
-  await writeJson(file, all);
+  await store.update<Record<string, { autonomy: Autonomy }>>(agenciesKey(member), () => ({}), (all) => { all[String(floor)] = { autonomy }; });
 }
 
 export async function loadGoal(member: string, id: string): Promise<Goal | null> {
-  try { return JSON.parse(await fs.readFile(path.join(goalsDir(member), `${safe(id)}.json`), "utf8")); } catch { return null; }
+  return store.get<Goal>(goalsPrefix(member) + safeId(id));
 }
 
 export async function saveGoal(g: Goal) {
   g.updatedAt = new Date().toISOString();
-  await writeJson(path.join(goalsDir(g.member), `${safe(g.id)}.json`), g);
+  await store.put(goalsPrefix(g.member) + safeId(g.id), g);
 }
 
 export async function listGoals(member: string, floor: number, limit = 20): Promise<Goal[]> {
-  let names: string[] = [];
-  try { names = (await fs.readdir(goalsDir(member))).filter((n) => n.endsWith(".json")); } catch { return []; }
-  const all: Goal[] = [];
-  for (const n of names) {
-    try { all.push(JSON.parse(await fs.readFile(path.join(goalsDir(member), n), "utf8"))); } catch { /* skip */ }
-  }
+  const all = (await store.list<Goal>(goalsPrefix(member))).map((e) => e.value);
   return all.filter((g) => g.floor === floor).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, limit);
 }
 

@@ -6,8 +6,7 @@
 // approved action is marked "approved, ready to send" and the owner copies it from the panel.
 
 import type Anthropic from "@anthropic-ai/sdk";
-import { promises as fs } from "node:fs";
-import path from "node:path";
+import { safeId, store } from "../db";
 
 export const TOOL_NAMES = ["web_search", "save_to_files", "send_message", "dispatch_work_order"] as const;
 export type ToolName = (typeof TOOL_NAMES)[number];
@@ -38,12 +37,11 @@ export type PendingAction = {
 
 export type ToolContext = { member: string; agentId: string; taskId: string; queue: (a: PendingAction) => void };
 
-const FILES_ROOT = path.join(process.cwd(), ".data", "members");
-const safe = (s: string) => s.replace(/[^a-zA-Z0-9._-]+/g, "_").slice(0, 80) || "file";
+const safe = (s: string) => safeId(s, "file");
 
-export function filesDir(member: string, agentId: string) {
-  return path.join(FILES_ROOT, safe(member), "files", safe(agentId));
-}
+/** The agent's file box: members/<member>/files/<agent>/<name> → { name, content, savedAt }. */
+export const fileBox = (member: string, agentId: string) => `members/${safe(member)}/files/${safe(agentId)}`;
+export type BoxFile = { name: string; content: string; savedAt: string };
 
 /** API tool definitions for the tools this charter may use. */
 export function toolDefs(names: ToolName[]): Anthropic.ToolUnion[] {
@@ -111,15 +109,11 @@ export async function runTool(name: string, input: Record<string, unknown>, ctx:
   const str = (k: string, max = 20000) => (typeof input[k] === "string" ? (input[k] as string).slice(0, max) : "");
   switch (name) {
     case "save_to_files": {
-      const dir = filesDir(ctx.member, ctx.agentId);
-      await fs.mkdir(dir, { recursive: true });
+      const box = fileBox(ctx.member, ctx.agentId);
       const base = safe(str("name", 60).replace(/\.md$/i, ""));
-      const file = path.join(dir, `${base}.md`);
-      try {
-        await fs.access(file);
-        await fs.rename(file, path.join(dir, `${base}.${Date.now()}.md`)); // keep the earlier version
-      } catch { /* new file */ }
-      await fs.writeFile(file, str("content", 100000));
+      const earlier = await store.get<BoxFile>(`${box}/${base}.md`);
+      if (earlier) await store.put(`${box}/${base}.${Date.now()}.md`, earlier); // keep the earlier version
+      await store.put(`${box}/${base}.md`, { name: `${base}.md`, content: str("content", 100000), savedAt: new Date().toISOString() });
       return `Saved "${base}.md" to your file box.`;
     }
     case "send_message":

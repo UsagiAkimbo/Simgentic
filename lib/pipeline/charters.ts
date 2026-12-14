@@ -6,6 +6,7 @@
 // publicCharter() is what the browser sees.
 
 import { promises as fs } from "node:fs";
+import { agenciesEnabled } from "../edition";
 import path from "node:path";
 import packs from "@/templates/charters.json";
 import { agentKind, charterFor } from "@/lib/agentKinds";
@@ -74,6 +75,8 @@ function build(id: string, name: string, title: string, rolePrompt: string, pack
 /** The charter for an agent id, or null if no such agent exists for this household. */
 export async function charterOf(agentId: string, owner: string): Promise<Charter | null> {
   const [scheme, ...rest] = agentId.split(":");
+  // The website has single agents only; Agency seats and job sites live in the desktop app.
+  if (scheme !== "kind" && !agenciesEnabled()) return null;
   if (scheme === "kind") {
     const k = agentKind(rest[0]);
     if (!k || !P.packs[k.id]) return null;

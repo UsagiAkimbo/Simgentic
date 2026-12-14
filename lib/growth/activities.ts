@@ -13,6 +13,7 @@
 // and safe (it may never loosen a check or a one-way door). Then the trust ladder decides:
 // rung 1 → waits for the owner; rung 2+ → applies if the reviewer passed it.
 
+import { agenciesEnabled } from "../edition";
 import Anthropic from "@anthropic-ai/sdk";
 import crypto from "node:crypto";
 import { Charter, charterOf } from "@/lib/pipeline/charters";
@@ -41,7 +42,8 @@ function jsonOf<T>(raw: string): Partial<T> {
 export async function residents(member: string): Promise<string[]> {
   const ids = new Set(Object.keys(await loadAgents(member)));
   for (const o of (await loadRooms(member)).occupants) ids.add(`kind:${o.kind}`);
-  return [...ids];
+  // Agency seats and job sites live in the desktop app; the website's agents are room agents.
+  return [...ids].filter((id) => agenciesEnabled() || id.startsWith("kind:"));
 }
 
 /** Teammates: the same Agency floor's seats, or the household's other room agents. */

@@ -204,6 +204,7 @@ public class SimsHud : MonoBehaviour
         RenderFunds();
         if (tower != null && tower.Manifest != null) OnManifest(tower.Manifest);
         AdaptScaler(true);
+        ApplyEdition();
     }
 
     // Scenes without the city (the Rooms district): the HQ-only panels go away and the lot chip
@@ -494,11 +495,44 @@ public class SimsHud : MonoBehaviour
     public const string HQScene = "Simgentic_HQ";
     public const string RoomsScene = "Simgentic_Rooms";
 
+    /// <summary>
+    /// The website edition: single agents in their rooms. The city (Agency tower, Commerce,
+    /// construction) belongs to the desktop app, so every way into it is hidden and HQ loads are
+    /// refused. Static so it holds across scene loads; the host sends it once at boot.
+    /// </summary>
+    public static bool WebEdition { get; private set; }
+
+    public static void SetEdition(string edition)
+    {
+        WebEdition = edition == "web";
+        Instance?.ApplyEdition();
+    }
+
+    void ApplyEdition()
+    {
+        if (!WebEdition) return;
+        if (mapPanel != null)
+            foreach (var n in new[] { "Dist_HQ", "Dist_Commerce", "Dist_Construction" })
+            {
+                var t = mapPanel.transform.Find(n);
+                if (t != null) t.gameObject.SetActive(false);
+            }
+        if (menuPanel != null)
+            foreach (var n in new[] { "Btn_Refresh", "Btn_Classic" })
+            {
+                var t = menuPanel.transform.Find(n);
+                if (t != null) t.gameObject.SetActive(false);
+            }
+        var back = root != null ? root.Find("FloorHud/BackButton") : null;
+        if (back != null) back.gameObject.SetActive(false);
+    }
+
     /// <summary>Open the Rooms district, reloading it if it's already open so a new room loads.</summary>
     public static void OpenRoomsScene() => LoadScene(RoomsScene, null);
 
     static void LoadScene(string scene, string district)
     {
+        if (WebEdition && scene == HQScene) scene = RoomsScene; // no city on the website
         if (!Application.CanStreamedLevelBeLoaded(scene)) { Debug.LogWarning($"[Hud] Scene {scene} is not in the build."); return; }
         SimSelection.Clear();
         CityNavigator.StartDistrict = district;

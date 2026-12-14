@@ -9,6 +9,7 @@ import AgentPicker, { KindCard } from "@/components/AgentPicker";
 import LifePanel from "@/components/LifePanel";
 import MeetingRoomPanel from "@/components/MeetingRoomPanel";
 import WorkOrderPanel, { StageEvent, WorkTab } from "@/components/WorkOrderPanel";
+import { EDITION } from "@/lib/edition";
 
 // Stage 1: Simgentic HQ. Boots the same Unity build as the home page, switches it to the HQ
 // scene and hands it the city manifest (from /api/city). Unity announces "ready" once per
@@ -32,7 +33,12 @@ import WorkOrderPanel, { StageEvent, WorkTab } from "@/components/WorkOrderPanel
 //
 // Household members (lib/household.ts): "Who's playing?" picks one; Unity gets it (SetMember) on
 // every scene load, so each member's rooms and agents stay their own.
+//
+// Editions (lib/edition.ts): the website ("web") is single agents only. It skips the city, tells
+// Unity to hide the ways into it (SetEdition), and opens the member's rooms once their room data
+// has arrived, because the Rooms scene reads it when it loads. "desktop" opens the HQ city as before.
 const HQ_SCENE = "Simgentic_HQ";
+const WEB = EDITION === "web";
 const AUTONOMY_KEY = "simgentic.autonomy";
 const CHAT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -41,7 +47,8 @@ export default function HQPage() {
   const unity = useRef<UnityCanvasHandle>(null);
   const manifest = useRef<string | null>(null);
   const readyCount = useRef(0);
-  const [status, setStatus] = useState("Loading the city...");
+  const [status, setStatus] = useState(WEB ? "Loading your rooms..." : "Loading the city...");
+  const enteredRooms = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [chatLink, setChatLink] = useState<string | null>(null);
   const [members, setMembers] = useState<PublicMember[]>([]);
@@ -103,6 +110,25 @@ export default function HQPage() {
       .then((j) => j && setHiring({ kinds: j.kinds, first: false, message: null }))
       .catch(() => {});
   }, []);
+  // Website: fetch the member's rooms, hand them to Unity, then open the Rooms scene (once).
+  const enterRooms = useCallback(() => {
+    const m = memberRef.current;
+    if (!WEB || !m || readyCount.current === 0 || enteredRooms.current) return;
+    enteredRooms.current = true;
+    setStatus("Opening your rooms...");
+    fetch("/api/rooms", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => {
+        if (j) {
+          sendRooms(j);
+          const none = !(j.kinds as KindCard[]).some((k) => k.hired);
+          if (none && !window.localStorage.getItem(`sg.picker.${m.id}`)) setHiring({ kinds: j.kinds, first: true, message: null });
+        }
+        unity.current?.sendMessage("BridgeReceiver", "OpenRooms", "");
+      })
+      .catch(() => { enteredRooms.current = false; setError("Couldn't load your rooms. Reload the page to try again."); });
+  }, [sendRooms]);
+
   const hire = useCallback(async (kind: string) => {
     setHireBusy(true);
     try {
@@ -183,11 +209,11 @@ export default function HQPage() {
       .then((r) => r.json())
       .then((j) => {
         setMembers(j.members ?? []);
-        if (j.current) { setMember(j.current); memberRef.current = j.current; pushFunds(); }
+        if (j.current) { setMember(j.current); memberRef.current = j.current; pushFunds(); enterRooms(); }
         else setPicking(true);
       })
       .catch(() => setPicking(true));
-  }, [pushFunds]);
+  }, [pushFunds, enterRooms]);
 
   const pushManifest = useCallback(() => {
     if (manifest.current && readyCount.current > 0) {
@@ -209,7 +235,7 @@ export default function HQPage() {
   }, [pushManifest]);
 
   useEffect(() => {
-    loadCity();
+    if (!WEB) loadCity();
   }, [loadCity]);
 
   const onReady = useCallback(() => {
@@ -219,7 +245,11 @@ export default function HQPage() {
     pushFunds();
     pushRooms();
     pushNeeds();
-    if (readyCount.current === 1) {
+    if (readyCount.current === 1 && WEB) {
+      unity.current?.sendMessage("BridgeReceiver", "SetEdition", "web");
+      if (memberRef.current) enterRooms();
+      else setStatus("Choose who's playing to open your rooms.");
+    } else if (readyCount.current === 1) {
       unity.current?.sendMessage("BridgeReceiver", "LoadScene", HQ_SCENE);
       setStatus("Opening HQ...");
     } else {
@@ -229,7 +259,7 @@ export default function HQPage() {
         unity.current?.sendMessage("BridgeReceiver", "SetAutonomy", saved);
       }
     }
-  }, [pushManifest, pushMember, pushFunds, pushRooms, pushNeeds]);
+  }, [pushManifest, pushMember, pushFunds, pushRooms, pushNeeds, enterRooms]);
 
   const onUiEvent = useCallback(
     (e: UnityUiEvent) => {
@@ -241,11 +271,13 @@ export default function HQPage() {
           }
           break;
         case "chat.open":
+          if (WEB) break; // claude.ai chats belong to the city (desktop)
           // A link, not window.open: Unity's click reaches us outside the browser's user gesture,
           // so a pop-up would be blocked.
           if (e.value && CHAT_ID.test(e.value)) setChatLink(`https://claude.ai/chat/${e.value}`);
           break;
         case "city.refresh":
+          if (WEB) break;
           setError(null);
           loadCity();
           break;
@@ -265,7 +297,7 @@ export default function HQPage() {
           if (e.value) fetch("/api/rooms", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "occupants", occupants: e.value }) }).catch(() => {});
           break;
         case "agency.meeting":
-          if (e.value && /^\d+$/.test(e.value)) { setPanel(null); setWork(null); setMeeting(Number(e.value)); }
+          if (!WEB && e.value && /^\d+$/.test(e.value)) { setPanel(null); setWork(null); setMeeting(Number(e.value)); }
           break;
         case "life.settings":
           setLife(true);
@@ -347,6 +379,7 @@ export default function HQPage() {
             setPicking(false);
             // A different person: reload so every scene starts from their own data.
             if (switched) window.location.reload();
+            else if (WEB && !enteredRooms.current) { pushMember(); pushFunds(); enterRooms(); }
             else { pushMember(); pushFunds(); pushRooms(); }
           }}
         />
