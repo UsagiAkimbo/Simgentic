@@ -27,6 +27,8 @@ export type Charter = {
   judge: { provider: string; model: string };
   path: Path;
   maxRetries: number;
+  /** A project folder on the owner's PC that the local runner serves (lib/runner.ts). */
+  workspace?: { id: string; name: string; kind: string };
 };
 
 type Pack = { specialty: string; methods: string[]; checks: string[]; tools: string[]; path?: string };
@@ -94,6 +96,19 @@ export async function charterOf(agentId: string, owner: string): Promise<Charter
       "Work like a seasoned professional in this role: practical, organised, and honest about what you don't know.";
     return build(agentId, `${floor.name} ${title}`, title, role, "agency", owner);
   }
+  if (scheme === "site" && rest[0] === "ws") {
+    const { loadWorkspaces } = await import("@/lib/runner");
+    const w = (await loadWorkspaces())[rest[1]];
+    if (!w) return null;
+    const role =
+      `You are the foreman of "${w.name}", ${owner}'s ${w.kind === "unity" ? "Unity game project" : "project"} in a folder on their PC. ` +
+      "You can read the real code (explore_code) before deciding anything, and you turn " + owner + "'s requests into work orders that Claude Code carries out on their PC on a new branch, once " + owner + " approves. " +
+      "You don't guess about the code: check it. You scope the work, set acceptance criteria and guard what must not be touched." +
+      (w.kind === "unity" ? " In Unity projects, never touch Library/, Temp/, ProjectSettings/ or .meta GUIDs unless the work order is about them, and keep script changes compiling." : "");
+    const c = build(agentId, `${w.name} foreman`, "Foreman", role, "foreman", owner);
+    c.workspace = { id: w.id, name: w.name, kind: w.kind };
+    return withWorkspaceTools(c);
+  }
   if (scheme === "site") {
     const site = m.construction?.sites?.find((s) => s.id === rest[0]);
     if (!site) return null;
@@ -108,6 +123,8 @@ export async function charterOf(agentId: string, owner: string): Promise<Charter
 }
 
 export type AgencyInfo = {
+  /** Name of the linked project folder, when the caller filled it in. */
+  workspace?: string;
   floor: number;
   name: string;
   firm: string;
@@ -126,6 +143,29 @@ export async function agencyOf(floor: number): Promise<AgencyInfo | null> {
     firmType: f.firmType ?? "",
     roster: (f.roster ?? []).map((s) => ({ slot: s.slot, title: s.title ?? s.slot, agentId: `seat:${f.floor}:${s.slot}`, skills: s.skills ?? [] })),
   };
+}
+
+function withWorkspaceTools(c: Charter): Charter {
+  if (!c.workspace) return c;
+  const tools = new Set(c.tools);
+  tools.add("explore_code");
+  tools.add("dispatch_work_order");
+  c.tools = TOOL_NAMES.filter((t) => tools.has(t));
+  return c;
+}
+
+/** An Agency seat works on the folder its Agency is linked to (meeting room setting). */
+export async function attachWorkspace(c: Charter, member: string): Promise<Charter> {
+  if (c.workspace || !c.id.startsWith("seat:")) return c;
+  const { agencySettings } = await import("./agency");
+  const floor = Number(c.id.split(":")[1]);
+  const link = (await agencySettings(member, floor)).workspace;
+  if (!link) return c;
+  const { loadWorkspaces } = await import("@/lib/runner");
+  const w = (await loadWorkspaces())[link];
+  if (!w) return c;
+  c.workspace = { id: w.id, name: w.name, kind: w.kind };
+  return withWorkspaceTools(c);
 }
 
 /** What the browser may see: no role prompt, no methods. */

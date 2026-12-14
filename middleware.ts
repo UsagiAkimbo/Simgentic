@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { AUTH_COOKIE, sha256Hex } from "@/lib/auth";
 
-// Paths that must NOT be gated.
-const PUBLIC_PREFIXES = ["/login", "/api/auth"];
+// Paths that must NOT be gated by the site password. /api/runner has its own check: every call
+// must carry the RUNNER_TOKEN shared with the local runner (lib/runner.ts).
+const PUBLIC_PREFIXES = ["/login", "/api/auth", "/api/runner"];
 
 // Unity WebGL needs eval (framework boot) and wasm-unsafe-eval (WASM compile).
 // We scope the relaxed CSP to routes that host Unity; everything else gets a

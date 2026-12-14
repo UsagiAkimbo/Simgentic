@@ -2,10 +2,11 @@ import { NextRequest, NextResponse } from "next/server";
 import Anthropic from "@anthropic-ai/sdk";
 import crypto from "node:crypto";
 import { MEMBER_COOKIE, memberFromCookie } from "@/lib/household";
-import { agencyOf, charterOf } from "@/lib/pipeline/charters";
+import { agencyOf, attachWorkspace, charterOf } from "@/lib/pipeline/charters";
+import { loadWorkspaces, online } from "@/lib/runner";
 import {
   AUTONOMY, AUTONOMY_LABELS, Autonomy, Goal, agencySettings, allEnded, assignmentBrief, chairOf, goalProgress,
-  listGoals, loadGoal, newGoal, planGoal, roundReady, saveGoal, setAgencyAutonomy, wrapGoal,
+  listGoals, loadGoal, newGoal, planGoal, roundReady, saveGoal, setAgencyAutonomy, setAgencyWorkspace, wrapGoal,
 } from "@/lib/pipeline/agency";
 import { Pipeline, PipelineEvent } from "@/lib/pipeline/orchestrator";
 import { chargeAgent, loadAgents, newTask, saveTask, updateAgent } from "@/lib/pipeline/store";
@@ -14,6 +15,7 @@ import { teamContext } from "@/lib/growth/memory";
 // The Agency meeting room (lib/pipeline/agency.ts), for the signed-in household member.
 //   GET  ?floor=N                         → { agency, autonomy, labels, goals (with progress) }
 //   POST { op: "autonomy", floor, autonomy }       the Agency's default
+//   POST { op: "link", floor, workspace }          link a project folder the local runner serves
 //   POST { op: "goal", floor, goal, choice }       the lead plans; choice: "default" | autonomy
 //   POST { op: "confirm" | "cancel", goalId }
 //   POST { op: "start", goalId, slot }    → SSE: that assignment's work order (lib/pipeline)
@@ -43,7 +45,9 @@ export async function GET(req: NextRequest) {
   const agency = await agencyOf(floor);
   if (!agency) return NextResponse.json({ error: "No Agency on that floor." }, { status: 404 });
   const goals = await Promise.all((await listGoals(member.id, floor)).map(view));
-  return NextResponse.json({ agency, autonomy: (await agencySettings(member.id, floor)).autonomy, labels: AUTONOMY_LABELS, goals, owner: member.name });
+  const settings = await agencySettings(member.id, floor);
+  const workspaces = Object.values(await loadWorkspaces()).map((w) => ({ id: w.id, name: w.name, kind: w.kind, online: online(w) }));
+  return NextResponse.json({ agency, autonomy: settings.autonomy, workspace: settings.workspace ?? "", workspaces, labels: AUTONOMY_LABELS, goals, owner: member.name });
 }
 
 export async function POST(req: NextRequest) {
@@ -56,6 +60,14 @@ export async function POST(req: NextRequest) {
     if (!(await agencyOf(Number(body.floor)))) return NextResponse.json({ error: "No Agency on that floor." }, { status: 404 });
     await setAgencyAutonomy(member.id, Number(body.floor), body.autonomy as Autonomy);
     return NextResponse.json({ autonomy: body.autonomy });
+  }
+
+  if (body.op === "link") {
+    if (!(await agencyOf(Number(body.floor)))) return NextResponse.json({ error: "No Agency on that floor." }, { status: 404 });
+    const ws = String(body.workspace ?? "");
+    if (ws && !(ws in (await loadWorkspaces()))) return NextResponse.json({ error: "Unknown project folder." }, { status: 404 });
+    await setAgencyWorkspace(member.id, Number(body.floor), ws);
+    return NextResponse.json({ workspace: ws });
   }
 
   const anthropic = client();
@@ -72,6 +84,8 @@ export async function POST(req: NextRequest) {
     const g = newGoal({ id: crypto.randomUUID(), member: member.id, floor, agency: agency.name, goal: text, choice, autonomy });
     await saveGoal(g);
     try {
+      const link = (await agencySettings(member.id, floor)).workspace;
+      if (link) agency.workspace = (await loadWorkspaces())[link]?.name;
       await planGoal(g, agency, member.name, anthropic, (ids) => teamContext(member.id, ids));
       g.status = autonomy === "go" ? "working" : "waiting";
     } catch (e) {
@@ -104,8 +118,9 @@ export async function POST(req: NextRequest) {
     if (!a) return NextResponse.json({ error: "No such assignment." }, { status: 404 });
     if (a.taskId) return NextResponse.json({ error: "Already started." }, { status: 409 });
     if (!roundReady(g, await goalProgress(g), a.round)) return NextResponse.json({ error: "Earlier rounds haven't finished." }, { status: 409 });
-    const charter = await charterOf(a.agentId, member.name);
-    if (!charter) return NextResponse.json({ error: "That agent no longer exists." }, { status: 404 });
+    const found = await charterOf(a.agentId, member.name);
+    if (!found) return NextResponse.json({ error: "That agent no longer exists." }, { status: 404 });
+    const charter = await attachWorkspace(found, member.id);
     const rung = (await loadAgents(member.id))[a.agentId]?.rung ?? charter.trustRung;
     await updateAgent(member.id, a.agentId, charter.trustRung, (r) => { r.tasks += 1; });
     const task = newTask({

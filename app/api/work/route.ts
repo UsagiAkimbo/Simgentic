@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import Anthropic from "@anthropic-ai/sdk";
 import crypto from "node:crypto";
 import { MEMBER_COOKIE, memberFromCookie } from "@/lib/household";
-import { charterOf, publicCharter } from "@/lib/pipeline/charters";
+import { attachWorkspace, charterOf, publicCharter } from "@/lib/pipeline/charters";
 import { Decision, Pipeline, PipelineEvent } from "@/lib/pipeline/orchestrator";
 import { agentRecord, listTasks, loadAgents, loadTask, monthSpend, newTask, saveTask, updateAgent } from "@/lib/pipeline/store";
 import { DOORS, TOOL_LABELS } from "@/lib/pipeline/tools";
@@ -56,11 +56,12 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ spentUsd: Math.round((await monthSpend(member.id)) * 10000) / 10000, budgetUsd: BUDGET_USD });
   }
   const agentId = q.get("agent") ?? "";
-  const charter = await charterOf(agentId, member.name);
-  if (!charter) return NextResponse.json({ error: "Unknown agent." }, { status: 404 });
+  const found = await charterOf(agentId, member.name);
+  if (!found) return NextResponse.json({ error: "Unknown agent." }, { status: 404 });
+  const charter = await attachWorkspace(found, member.id);
   const record = await agentRecord(member.id, agentId, charter.trustRung);
   return NextResponse.json({
-    agent: { ...publicCharter(charter), tools: charter.tools.map((t) => ({ name: t, label: TOOL_LABELS[t], door: DOORS[t] })) },
+    agent: { ...publicCharter(charter), workspace: charter.workspace ?? null, tools: charter.tools.map((t) => ({ name: t, label: TOOL_LABELS[t], door: DOORS[t] })) },
     record,
     owner: member.name,
     tasks: await listTasks(member.id, agentId, 20),
@@ -85,8 +86,9 @@ export async function POST(req: NextRequest) {
   if (!anthropic) return NextResponse.json({ error: "ANTHROPIC_API_KEY is not set on the server." }, { status: 500 });
 
   if (body.op === "create") {
-    const charter = await charterOf(String(body.agent ?? ""), member.name);
-    if (!charter) return NextResponse.json({ error: "Unknown agent." }, { status: 404 });
+    const found = await charterOf(String(body.agent ?? ""), member.name);
+    if (!found) return NextResponse.json({ error: "Unknown agent." }, { status: 404 });
+    const charter = await attachWorkspace(found, member.id);
     const brief = typeof body.brief === "string" ? body.brief.trim().slice(0, MAX_BRIEF) : "";
     if (!brief) return NextResponse.json({ error: "Write a brief first." }, { status: 400 });
     const record = await updateAgent(member.id, charter.id, charter.trustRung, (r) => { r.tasks += 1; });
@@ -102,8 +104,9 @@ export async function POST(req: NextRequest) {
     const task = await loadTask(member.id, String(body.taskId ?? ""));
     if (!task) return NextResponse.json({ error: "No such work order." }, { status: 404 });
     if (!ACTIONS.has(body.action)) return NextResponse.json({ error: "Unknown decision." }, { status: 400 });
-    const charter = await charterOf(task.agentId, member.name);
-    if (!charter) return NextResponse.json({ error: "That agent no longer exists." }, { status: 404 });
+    const found = await charterOf(task.agentId, member.name);
+    if (!found) return NextResponse.json({ error: "That agent no longer exists." }, { status: 404 });
+    const charter = await attachWorkspace(found, member.id);
     // The rung in force is the agent's current one, so a promotion applies to waiting work too.
     task.rung = (await loadAgents(member.id))[task.agentId]?.rung ?? task.rung;
     const decision = {

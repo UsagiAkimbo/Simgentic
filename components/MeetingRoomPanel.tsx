@@ -35,6 +35,8 @@ export default function MeetingRoomPanel({ floor, onClose, onEvent, onOpenWork, 
   const [agency, setAgency] = useState<Agency | null>(null);
   const [labels, setLabels] = useState<Record<Autonomy, string> | null>(null);
   const [autonomy, setAutonomy] = useState<Autonomy>("plan");
+  const [workspace, setWorkspace] = useState("");
+  const [workspaces, setWorkspaces] = useState<{ id: string; name: string; kind: string; online: boolean }[]>([]);
   const [goals, setGoals] = useState<Goal[]>([]);
   const [current, setCurrent] = useState<string | null>(null);
   const [text, setText] = useState("");
@@ -49,6 +51,7 @@ export default function MeetingRoomPanel({ floor, onClose, onEvent, onOpenWork, 
     const j = await r.json().catch(() => ({}));
     if (!r.ok) { setError(j.error ?? "Couldn't open the meeting room."); return; }
     setAgency(j.agency); setLabels(j.labels); setAutonomy(j.autonomy); setGoals(j.goals ?? []);
+    setWorkspace(j.workspace ?? ""); setWorkspaces(j.workspaces ?? []);
     setCurrent((c) => c ?? (j.goals ?? []).find((g: Goal) => !["done", "cancelled", "failed"].includes(g.status))?.id ?? null);
   }, [floor]);
 
@@ -133,6 +136,11 @@ export default function MeetingRoomPanel({ floor, onClose, onEvent, onOpenWork, 
     setBusy(true); setError(null);
     try { await post({ op, goalId: goal.id }); await load(); } catch (e) { setError(e instanceof Error ? e.message : "That didn't work."); }
     finally { setBusy(false); }
+  }
+
+  async function link(ws: string) {
+    setWorkspace(ws);
+    try { await post({ op: "link", floor, workspace: ws }); } catch (e) { setError(e instanceof Error ? e.message : "Couldn't link it."); }
   }
 
   async function saveDefault(a: Autonomy) {
@@ -224,7 +232,19 @@ export default function MeetingRoomPanel({ floor, onClose, onEvent, onOpenWork, 
           )}
 
           <section className="space-y-2 border-t border-white/10 pt-3">
-            <div className="text-xs uppercase tracking-wide text-slate-400">Agency default autonomy</div>
+            <div className="text-xs uppercase tracking-wide text-slate-400">Project folder on your PC</div>
+            {workspaces.length === 0 ? (
+              <p className="text-xs text-slate-400">None yet. Start the Simgentic runner on your PC (<code className="rounded bg-black/30 px-1">npm run runner</code>) with this project&apos;s folder in its config, and this Agency can read the real code and send approved work orders to Claude Code there.</p>
+            ) : (
+              <div className="flex flex-wrap items-center gap-2">
+                <select value={workspace} onChange={(e) => link(e.target.value)} className="rounded-md bg-slate-800 px-2 py-1.5" aria-label="Project folder">
+                  <option value="">Not linked</option>
+                  {workspaces.map((w) => <option key={w.id} value={w.id}>{w.name}{w.online ? "" : " (runner offline)"}</option>)}
+                </select>
+                <span className="text-xs text-slate-400">{workspace ? "Agents can read the code and hand approved work orders to Claude Code." : "Link it so agents can read the code and send approved work to Claude Code."}</span>
+              </div>
+            )}
+            <div className="pt-1 text-xs uppercase tracking-wide text-slate-400">Agency default autonomy</div>
             <div className="grid gap-2 sm:grid-cols-3">
               {opts.map((o) => (
                 <button key={o} type="button" onClick={() => saveDefault(o)} className={`rounded-lg p-2 text-left text-xs ${autonomy === o ? "bg-sky-500/20 ring-1 ring-sky-400/60" : "bg-slate-800/60 hover:bg-slate-800"}`}>

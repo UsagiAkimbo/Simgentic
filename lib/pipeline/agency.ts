@@ -67,22 +67,35 @@ async function writeJson(file: string, data: unknown) {
   await fs.rename(tmp, file);
 }
 
-export async function agencySettings(member: string, floor: number): Promise<{ autonomy: Autonomy }> {
+type AgencySettings = { autonomy: Autonomy; workspace?: string };
+
+export async function agencySettings(member: string, floor: number): Promise<AgencySettings> {
   try {
     const all = JSON.parse(await fs.readFile(path.join(ROOT, safe(member), "work", "agencies.json"), "utf8"));
-    const a = all[String(floor)]?.autonomy;
-    return { autonomy: (AUTONOMY as readonly string[]).includes(a) ? a : "plan" };
+    const a = all[String(floor)] ?? {};
+    return { autonomy: (AUTONOMY as readonly string[]).includes(a.autonomy) ? a.autonomy : "plan", workspace: typeof a.workspace === "string" && a.workspace ? a.workspace : undefined };
   } catch {
     return { autonomy: "plan" };
   }
 }
 
-export async function setAgencyAutonomy(member: string, floor: number, autonomy: Autonomy) {
+async function updateAgency(member: string, floor: number, fn: (s: AgencySettings) => void) {
   const file = path.join(ROOT, safe(member), "work", "agencies.json");
-  let all: Record<string, { autonomy: Autonomy }> = {};
+  let all: Record<string, AgencySettings> = {};
   try { all = JSON.parse(await fs.readFile(file, "utf8")); } catch { /* new */ }
-  all[String(floor)] = { autonomy };
+  const s = all[String(floor)] ?? { autonomy: "plan" };
+  fn(s);
+  all[String(floor)] = s;
   await writeJson(file, all);
+}
+
+export async function setAgencyAutonomy(member: string, floor: number, autonomy: Autonomy) {
+  await updateAgency(member, floor, (s) => { s.autonomy = autonomy; });
+}
+
+/** Link the Agency to a project folder the local runner serves ("" unlinks). */
+export async function setAgencyWorkspace(member: string, floor: number, workspace: string) {
+  await updateAgency(member, floor, (s) => { s.workspace = workspace || undefined; });
 }
 
 export async function loadGoal(member: string, id: string): Promise<Goal | null> {
@@ -126,7 +139,7 @@ export async function planGoal(g: Goal, agency: AgencyInfo, owner: string, clien
 Your team:
 ${roster}
 ${teamNotes ? `\nHow your team works together:\n${teamNotes}\n` : ""}
-Rules:
+${agency.workspace ? `The team can read the project's real code on ${owner}'s PC ("${agency.workspace}") and hand approved work orders to Claude Code there, so plan concrete, checkable work.\n` : ""}Rules:
 - Give an assignment only to a teammate who has a real part to play; at most one per teammate, and include yourself only if you must.
 - Each brief must stand on its own: the deliverable, what done looks like, and any constraint from the goal.
 - Use rounds: round 1 work can start at once; round 2 work needs round 1's results (it will receive them); avoid a round 3 unless essential.

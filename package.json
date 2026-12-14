@@ -9,9 +9,11 @@
     "lint": "next lint",
     "city:import": "node scripts/import-claude-export.mjs",
     "city:classify": "node scripts/classify-agencies.mjs && node scripts/classify-coworkers.mjs",
-    "city:plan": "node scripts/plan-agencies.mjs && node scripts/plan-sims.mjs"
+    "city:plan": "node scripts/plan-agencies.mjs && node scripts/plan-sims.mjs",
+    "runner": "node runner/simgentic-runner.mjs"
   },
   "dependencies": {
+    "@anthropic-ai/claude-agent-sdk": "^0.3.346",
     "@anthropic-ai/sdk": "^1.20.0",
     "next": "^15.5.29",
     "react": "^19.0.0",
