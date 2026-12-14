@@ -18,7 +18,7 @@ using UnityEngine;
 /// Everything is spawned from the city manifest (scripts/import-claude-export.mjs) and is DontSave.
 /// Blockout's own materials use built-in-pipeline shaders, so every piece gets a URP material here.
 /// </summary>
-public class ConstructionDistrict : MonoBehaviour
+public class ConstructionDistrict : MonoBehaviour, StageRunner.IStationProvider
 {
     [SerializeField] TowerFloors tower;
     [SerializeField] Transform origin;                 // centre of the first plot
@@ -496,7 +496,8 @@ public class ConstructionDistrict : MonoBehaviour
                 }));
                 options.Add(("Site report", () => ShowSite(siteId)));
             }
-            options.Add(("Send a work order…", () => hud.Notify("Work orders", "Handing a crew a brief (a new Claude Code task) comes with the agent pipeline. You'll approve anything that can't be undone.", Soon)));
+            options.Add(("Send a work order…", () => HostBridge.Send("work.open", "site:" + siteId)));
+            if (foreman) options.Add(("Promote…", () => HostBridge.Send("work.trust", "site:" + siteId)));
             options.Add(("Take a break", () => { sim.Play("Weight Shift"); hud.Notify(p.name, "Taking five.", Info); }));
             hud.OpenMenu(screen, p.name, options);
             return;
@@ -511,16 +512,38 @@ public class ConstructionDistrict : MonoBehaviour
         {
             options.Add(("Schedule", () => hud.Notify(profile.name, profile.traits.Count > 0 ? profile.traits[0].label : "No schedule", Info)));
             options.Add(("Run history", () => hud.Notify(profile.name, profile.career.Count > 0 ? $"{profile.career[0].label}. {profile.career[0].detail}" : "No runs yet.", Info)));
-            options.Add(("Pause the routine…", () => hud.Notify("Routines", "Pausing and editing routines from the city comes with the agent pipeline; for now, manage them in Claude.", Soon)));
+            options.Add(("Pause the routine…", () => hud.Notify("Routines", "Pausing and editing routines from the city isn't connected yet; manage them in Claude for now.", Soon)));
         }
         else
         {
             string id = target.id;
             options.Add(("Roll call", () => hud.Notify($"{profile.name}: roll call", RollCall(id), Info)));
             options.Add(("Visit the foreman", () => VisitForeman(id)));
-            options.Add(("Send a work order…", () => hud.Notify("Work orders", "Handing this site a brief (a new Claude Code task) comes with the agent pipeline.", Soon)));
+            options.Add(("Send a work order…", () => HostBridge.Send("work.open", "site:" + id)));
+            options.Add(("Work history", () => HostBridge.Send("work.history", "site:" + id)));
         }
         hud.OpenMenu(screen, profile.name, options);
+    }
+
+    // Work-order stations for a foreman (StageRunner): the office is the desk, the site sign the
+    // whiteboard, the building door the workbench, the material pile the review table, the gate
+    // the approval counter, the skip the outbox.
+    public bool TryStation(SimAgent sim, string stage, out Vector3 point)
+    {
+        point = default;
+        if (sim == null || sim.Profile == null || !sim.Profile.id.StartsWith("foreman:")) return false;
+        if (!sites.TryGetValue(sim.Profile.id.Substring("foreman:".Length), out var v)) return false;
+        float half = plotSize * 0.5f;
+        switch (stage)
+        {
+            case "premise": point = v.centre + new Vector3(-8f, 0f, -half + 1.8f); break;
+            case "build": point = v.door + new Vector3(-1.5f, 0f, 0f); break;
+            case "verify": point = v.pile + new Vector3(-3.5f, 0f, 0f); break;
+            case "approve": point = v.centre + new Vector3(0f, 0f, -half + 2.5f); break;
+            case "done": point = v.centre + new Vector3(half - 7.5f, 0f, half - 5f); break;
+            default: point = v.office + new Vector3(3f, 0f, 1.5f); break;
+        }
+        return true;
     }
 
     void ShowSite(string siteId)

@@ -19,7 +19,7 @@ using UnityEngine.InputSystem;
 /// The web host can take this over later through SaveHelper's overrides.
 /// </summary>
 [DefaultExecutionOrder(-1000)] // set the kit's save hooks before its SaveLoader wakes up
-public class AgentRoomsDirector : MonoBehaviour
+public class AgentRoomsDirector : MonoBehaviour, StageRunner.IStationProvider
 {
     [SerializeField] GameObject simPrefab;
     [SerializeField] RuntimeAnimatorController simController;
@@ -138,7 +138,7 @@ public class AgentRoomsDirector : MonoBehaviour
     void Scan()
     {
         var seen = new HashSet<Guid>();
-        foreach (var office in FindObjectsByType<OfficeController>(FindObjectsSortMode.None))
+        foreach (var office in FindObjectsByType<OfficeController>(FindObjectsInactive.Exclude))
         {
             if (office.Rooms == null) continue;
             foreach (var r in office.Rooms)
@@ -270,12 +270,51 @@ public class AgentRoomsDirector : MonoBehaviour
         {
             if (occ.sim == null || !occ.sim.isActiveAndEnabled || occ.sim.Walking || occ.tiles.Count < 2) continue;
             if (SimSelection.Current == occ.sim) continue; // stay put while you're looking at them
+            if (StageRunner.IsBusy(occ.sim)) continue;     // working a work order: StageRunner moves them
             occ.strollTimer -= dt;
             if (occ.strollTimer > 0f) continue;
             occ.strollTimer = UnityEngine.Random.Range(8f, 16f);
             var t = occ.tiles[UnityEngine.Random.Range(0, occ.tiles.Count)];
             occ.sim.WalkPath(new[] { t });
         }
+    }
+
+    // Work-order stations (StageRunner) inside the agent's own room: the tile nearest the room's
+    // centre is the desk; the other stages spread over the remaining tiles, around the room.
+    public bool TryStation(SimAgent sim, string stage, out Vector3 point)
+    {
+        point = default;
+        foreach (var occ in occupants.Values)
+        {
+            if (occ.sim != sim || occ.tiles.Count == 0) continue;
+            var c = Vector3.zero;
+            foreach (var t in occ.tiles) c += t;
+            c /= occ.tiles.Count;
+            var sorted = new List<Vector3>(occ.tiles);
+            sorted.Sort((a, b) => (a - c).sqrMagnitude.CompareTo((b - c).sqrMagnitude));
+            int i;
+            switch (stage)
+            {
+                case "premise": i = 1; break;
+                case "build": i = 2; break;
+                case "verify": i = 3; break;
+                case "approve": i = 4; break;
+                case "done": i = 5; break;
+                default: i = 0; break;
+            }
+            // Past the centre tile, pick from the outer half so each stage is a visible walk.
+            if (i > 0 && sorted.Count > 2)
+            {
+                int outer = sorted.Count / 2;
+                int span = sorted.Count - outer;
+                i = outer + (i * 7) % Mathf.Max(1, span);
+                i = Mathf.Clamp(i, 0, sorted.Count - 1);
+            }
+            else i = Mathf.Min(i, sorted.Count - 1);
+            point = sorted[i];
+            return true;
+        }
+        return false;
     }
 
     /// <summary>Build mode: open the kit's room list (choose a room type, then draw its blueprint).</summary>

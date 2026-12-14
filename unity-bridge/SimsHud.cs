@@ -553,12 +553,13 @@ public class SimsHud : MonoBehaviour
         var p = sim.Profile;
         return new List<(string, Action)>
         {
-            ("Assign a brief…", () => Notify("Briefs come next", $"Dropping a brief in {p.name}'s in tray starts the agent pipeline: premise check, draft, review. It arrives with the backend.", TabOn)),
+            ("Assign a brief…", () => HostBridge.Send("work.open", StageRunner.AgentIdOf(p) ?? "")),
             ("How's it going?", () => { sim.Play("Talking"); Notify($"{p.name}", $"\"I'm feeling {p.mood.ToLowerInvariant()}. {p.moodReason}\"", p.moodColor); }),
             ("Show my work", () => navigator?.OpenObject("outbox", p.slot)),
             ("Open the files", () => navigator?.OpenObject("file-room", null)),
             ("Request review", () => navigator?.OpenObject("meeting-room", null)),
-            ("Promote…", () => Notify("Trust ladder", $"{p.name} is on the first rung. Promotions are earned by work that passes review, one rung at a time.", Okay)),
+            ("Promote…", () => HostBridge.Send("work.trust", StageRunner.AgentIdOf(p) ?? "")),
+            ("Work history", () => HostBridge.Send("work.history", StageRunner.AgentIdOf(p) ?? "")),
         };
     }
 
@@ -577,6 +578,8 @@ public class SimsHud : MonoBehaviour
                 case "talk": list.Add(($"Talk to the {p.name.ToLowerInvariant()}", () => { sim.Play("Talking"); HostBridge.Send("agent.talk", p.agentKind); })); break;
             }
         }
+        list.Add(("Give a work order…", () => HostBridge.Send("work.open", "kind:" + p.agentKind)));
+        list.Add(("Promote…", () => HostBridge.Send("work.trust", "kind:" + p.agentKind)));
         list.Add(("How's it going?", () => { sim.Play("Talking"); Notify(p.name, $"\"I'm feeling {p.mood.ToLowerInvariant()}. {p.moodReason}\"", p.moodColor); }));
         list.Add(("Move out", () =>
         {

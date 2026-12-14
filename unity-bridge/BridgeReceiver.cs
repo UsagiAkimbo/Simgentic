@@ -295,6 +295,9 @@ public class BridgeReceiver : MonoBehaviour
     /// <summary>Host → Unity: the signed-in household member, {"id": "dad", "name": "Dad"}.</summary>
     public void SetMember(string json) => Household.SetMemberJson(json);
 
+    /// <summary>Host → Unity: one work-order stage event (components/WorkOrderPanel → StageRunner).</summary>
+    public void SetAgentStage(string json) => StageRunner.Apply(json);
+
     [Serializable] class FundsMsg { public float spentUsd = -1f; public float budgetUsd = 50f; public bool linked; }
 
     /// <summary>Host → Unity: live funds, {"spentUsd": 3.2, "budgetUsd": 50, "linked": true}.</summary>

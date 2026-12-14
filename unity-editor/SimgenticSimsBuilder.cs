@@ -492,6 +492,39 @@ namespace Simgentic.EditorTools
         [MenuItem("Tools/Simgentic/HQ/Debug: Go to Construction", priority = 303)]
         static void DebugConstruction() { var n = Nav(); if (n != null) n.GoToConstruction(); }
 
+        // Steps the first agent that can take work orders through the pipeline's stage events, one
+        // stage per click, as the host would send them (StageRunner). For checking stations.
+        static int debugStage;
+        static readonly (string stage, string status, string note, bool pass)[] DebugStages =
+        {
+            ("brief", "running", "Reading the brief…", true),
+            ("restate", "waiting", "Restated the goal: test", true),
+            ("premise", "running", "Checking the premise…", true),
+            ("build", "running", "Working…", true),
+            ("verify", "running", "Failed review: 4/6 checks.", false),
+            ("build", "running", "Reworking (attempt 2)…", true),
+            ("verify", "running", "Passed review: 6/6 checks.", true),
+            ("approve", "waiting", "Waiting for your approval: email to Rosa", true),
+            ("done", "done", "Done. Cost $0.04.", true),
+        };
+
+        [MenuItem("Tools/Simgentic/HQ/Debug: Next Work-Order Stage", priority = 305)]
+        static void DebugNextStage()
+        {
+            string id = null;
+            foreach (var s in Object.FindObjectsByType<SimAgent>(FindObjectsInactive.Exclude))
+            {
+                id = StageRunner.AgentIdOf(s.Profile);
+                if (id != null) break;
+            }
+            if (id == null) { var sb = new System.Text.StringBuilder(); foreach (var s in Object.FindObjectsByType<SimAgent>(FindObjectsInactive.Exclude)) sb.Append(s.name).Append("=").Append(s.Profile == null ? "null" : s.Profile.id).Append("; "); Debug.Log("[Simgentic] No agent here takes work orders. " + sb.ToString().Substring(0, System.Math.Min(600, sb.Length))); return; }
+            var st = DebugStages[debugStage % DebugStages.Length];
+            debugStage++;
+            var msg = new StageRunner.StageMsg { agentId = id, stage = st.stage, status = st.status, note = st.note, waitingFor = st.status == "waiting" ? st.stage : "", pass = st.pass };
+            StageRunner.Apply(JsonUtility.ToJson(msg));
+            Debug.Log($"[Simgentic] Stage {st.stage}/{st.status} → {id}");
+        }
+
         [MenuItem("Tools/Simgentic/HQ/Debug: Select a Sim + Pie", priority = 304)]
         static void DebugSelectSim()
         {

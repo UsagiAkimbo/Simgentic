@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import UnityCanvas, { UnityCanvasHandle, UnityUiEvent } from "@/components/UnityCanvas";
 import MemberPicker, { PublicMember } from "@/components/MemberPicker";
 import AgentPanel, { AgentMode } from "@/components/AgentPanel";
+import WorkOrderPanel, { StageEvent, WorkTab } from "@/components/WorkOrderPanel";
 
 // Stage 1: Simgentic HQ. Boots the same Unity build as the home page, switches it to the HQ
 // scene and hands it the city manifest (from /api/city). Unity announces "ready" once per
@@ -17,6 +18,10 @@ import AgentPanel, { AgentMode } from "@/components/AgentPanel";
 //   nav.classic                    → back to the agent room (/)
 //   agent.call | agent.talk | agent.messages | agent.contacts  <agent kind>
 //                                  → the agent panel (components/AgentPanel.tsx)
+//   work.open | work.history | work.trust  <agent id>
+//                                  → work orders: the agent pipeline (components/WorkOrderPanel.tsx).
+//                                    Each stage goes back to Unity (SetAgentStage) so the agent's
+//                                    Sim walks to that stage's station; spend updates the funds bar.
 //
 // Household members (lib/household.ts): "Who's playing?" picks one; Unity gets it (SetMember) on
 // every scene load, so each member's rooms and agents stay their own.
@@ -36,7 +41,27 @@ export default function HQPage() {
   const [member, setMember] = useState<PublicMember | null>(null);
   const [picking, setPicking] = useState(false);
   const [panel, setPanel] = useState<{ kind: string; mode: AgentMode } | null>(null);
+  const [work, setWork] = useState<{ agentId: string; tab: WorkTab } | null>(null);
   const memberRef = useRef<PublicMember | null>(null);
+
+  // Funds bar: pipeline spend this month against the budget. Billing isn't linked yet.
+  const pushFunds = useCallback(() => {
+    if (!memberRef.current) return;
+    fetch("/api/work?funds=1", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => {
+        if (j && readyCount.current > 0) {
+          unity.current?.sendMessage("BridgeReceiver", "SetFunds", JSON.stringify({ spentUsd: j.spentUsd, budgetUsd: j.budgetUsd, linked: false }));
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const onStage = useCallback((e: StageEvent) => {
+    unity.current?.sendMessage("BridgeReceiver", "SetAgentStage", JSON.stringify({
+      agentId: e.agentId, stage: e.stage, status: e.status, note: e.note, waitingFor: e.waitingFor ?? "", pass: e.pass ?? true, quiet: !!e.quiet,
+    }));
+  }, []);
 
   const pushMember = useCallback(() => {
     const m = memberRef.current;
@@ -50,11 +75,11 @@ export default function HQPage() {
       .then((r) => r.json())
       .then((j) => {
         setMembers(j.members ?? []);
-        if (j.current) { setMember(j.current); memberRef.current = j.current; }
+        if (j.current) { setMember(j.current); memberRef.current = j.current; pushFunds(); }
         else setPicking(true);
       })
       .catch(() => setPicking(true));
-  }, []);
+  }, [pushFunds]);
 
   const pushManifest = useCallback(() => {
     if (manifest.current && readyCount.current > 0) {
@@ -83,6 +108,7 @@ export default function HQPage() {
     readyCount.current += 1;
     pushMember(); // before any scene that keys storage by member
     pushManifest(); // held by BridgeReceiver until the tower exists
+    pushFunds();
     if (readyCount.current === 1) {
       unity.current?.sendMessage("BridgeReceiver", "LoadScene", HQ_SCENE);
       setStatus("Opening HQ...");
@@ -93,7 +119,7 @@ export default function HQPage() {
         unity.current?.sendMessage("BridgeReceiver", "SetAutonomy", saved);
       }
     }
-  }, [pushManifest, pushMember]);
+  }, [pushManifest, pushMember, pushFunds]);
 
   const onUiEvent = useCallback(
     (e: UnityUiEvent) => {
@@ -120,6 +146,14 @@ export default function HQPage() {
         case "agent.messages":
         case "agent.contacts":
           if (e.value) setPanel({ kind: e.value, mode: e.action.slice("agent.".length) as AgentMode });
+          break;
+        case "work.open":
+        case "work.history":
+        case "work.trust":
+          if (e.value) {
+            setPanel(null);
+            setWork({ agentId: e.value, tab: e.action === "work.open" ? "order" : (e.action.slice("work.".length) as WorkTab) });
+          }
           break;
       }
     },
@@ -152,6 +186,9 @@ export default function HQPage() {
           Playing as <b>{member.name}</b>
         </button>
       )}
+      {work && (
+        <WorkOrderPanel key={work.agentId} agentId={work.agentId} tab={work.tab} onClose={() => setWork(null)} onEvent={onStage} onSpend={pushFunds} />
+      )}
       {panel && <AgentPanel kind={panel.kind} mode={panel.mode} onClose={() => setPanel(null)} />}
       {picking && (
         <MemberPicker
@@ -165,7 +202,7 @@ export default function HQPage() {
             setPicking(false);
             // A different person: reload so every scene starts from their own data.
             if (switched) window.location.reload();
-            else pushMember();
+            else { pushMember(); pushFunds(); }
           }}
         />
       )}

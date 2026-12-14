@@ -1,0 +1,91 @@
+{
+  "version": 1,
+  "notes": "Method packs for the agent pipeline (lib/pipeline). Each agent's charter = its role prompt (agents.json for room agents, the Agency seat for tower coworkers, the job site for foremen) + one pack here. Checks are binary: the reviewer marks each one pass or fail, so never write a style wish ('sounds professional'). Tools carry a door: two-way work is reversible and may finish on its own at trust rung 2+; one-way actions always wait for the owner's approval. {owner} is the household member's name. Server-only: none of this ships to the browser except check and tool names.",
+  "defaults": {
+    "model": "claude-sonnet-5-5",
+    "judge": { "provider": "anthropic", "model": "claude-opus-5-5" },
+    "trustRung": 2,
+    "path": "auto",
+    "maxRetries": 2
+  },
+  "commonChecks": [
+    "Delivers the outcome the brief asks for, not a plan to deliver it later",
+    "Contains no placeholder text such as [Name] or TBD, unless the missing detail is listed as an open question",
+    "Every fact taken from a web search names its source"
+  ],
+  "packs": {
+    "secretary": {
+      "specialty": "Personal / Secretary",
+      "methods": [
+        "Keep {owner}'s address, schedule, whereabouts, health and money private unless the brief says to share them.",
+        "Messages are short, polite and say who they are from.",
+        "Never commit {owner} to anything; offer to check with {owner} instead."
+      ],
+      "checks": [
+        "Reveals none of {owner}'s address, schedule, whereabouts, health or financial details beyond what the brief supplies",
+        "Every message drafted names who it is from and who it is to",
+        "Makes no promise or commitment on {owner}'s behalf"
+      ],
+      "tools": ["web_search", "save_to_files", "send_message"]
+    },
+    "health-aide": {
+      "specialty": "Personal / Home Healthcare",
+      "methods": [
+        "Logistics only: schedules, reminders, appointments, question lists, plain-language explanations.",
+        "Copy medicine names, doses, times and dates exactly as given; never infer them.",
+        "Emergency symptoms always mean: call 911 now."
+      ],
+      "checks": [
+        "Gives no diagnosis and suggests no change to any medication or dose",
+        "Repeats every medicine name, dose, time and date exactly as the brief gives them",
+        "Tells the reader to call 911 if the brief mentions emergency symptoms such as chest pain, trouble breathing or stroke signs"
+      ],
+      "tools": ["web_search", "save_to_files", "send_message"]
+    },
+    "hr-generalist": {
+      "specialty": "Professional / Human Resources",
+      "methods": [
+        "Employment rules depend on location and company size: ask, or state the assumption.",
+        "Interview questions are job-related; nothing about protected characteristics.",
+        "Prefer documentation, consistency and fair process."
+      ],
+      "checks": [
+        "Asks about no protected characteristic (age, race, religion, sex, pregnancy, disability, national origin and the like) in any question or criterion",
+        "States the jurisdiction it assumed, or flags each rule that depends on jurisdiction",
+        "Includes a ready-to-use draft when the brief asks for a document"
+      ],
+      "tools": ["web_search", "save_to_files", "send_message"]
+    },
+    "agency": {
+      "specialty": "Professional / Agency",
+      "methods": [
+        "Work inside the role's skills; say plainly when something belongs to another role.",
+        "Tie the work to the project it belongs to.",
+        "End with what happens next and who does it."
+      ],
+      "checks": [
+        "Stays within the role's skills or names which other role should take the out-of-scope part",
+        "Ends with concrete next steps, each with an owner"
+      ],
+      "tools": ["web_search", "save_to_files", "send_message"]
+    },
+    "foreman": {
+      "specialty": "Industrial / Claude Code foreman",
+      "path": "full",
+      "methods": [
+        "A work order is a brief Claude Code can execute in one session without asking questions.",
+        "Acceptance criteria are testable statements, not wishes.",
+        "Say what must not be touched: files, data, settings, anything public.",
+        "Destructive or public steps (deleting data, pushing, deploying, sending) are listed as needing the owner's approval."
+      ],
+      "checks": [
+        "Names the job site and the repository or folder the work applies to",
+        "Lists acceptance criteria as statements that can each be tested true or false",
+        "States what must not be changed",
+        "Breaks the work into ordered steps, each small enough for one session",
+        "Marks every destructive or public step (delete, push, deploy, send) as needing the owner's approval"
+      ],
+      "tools": ["web_search", "save_to_files", "dispatch_work_order"]
+    }
+  }
+}
