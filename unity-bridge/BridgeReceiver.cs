@@ -313,15 +313,16 @@ public class BridgeReceiver : MonoBehaviour
     /// <summary>Host → Unity: open (or reload) the Rooms district, e.g. after hiring an agent.</summary>
     public void OpenRooms(string _) => SimsHud.OpenRoomsScene();
 
-    [Serializable] class FundsMsg { public float spentUsd = -1f; public float budgetUsd = 50f; public bool linked; }
+    [Serializable] class FundsMsg { public float spentUsd = -1f; public float budgetUsd = 50f; public bool linked; public float creditsLeftUsd = -1f; }
 
-    /// <summary>Host → Unity: live funds, {"spentUsd": 3.2, "budgetUsd": 50, "linked": true}.</summary>
+    /// <summary>Host → Unity: live funds, {"spentUsd": 3.2, "budgetUsd": 50, "linked": true, "creditsLeftUsd": 21.4}
+    /// (creditsLeftUsd -1 = not set). Spend is Simgentic's own ledger, lib/usage.ts.</summary>
     public void SetFunds(string json)
     {
         try
         {
             var f = JsonUtility.FromJson<FundsMsg>(json);
-            SimsHud.Instance?.SetFunds(f.spentUsd, f.budgetUsd, f.linked);
+            SimsHud.Instance?.SetFunds(f.spentUsd, f.budgetUsd, f.linked, f.creditsLeftUsd);
         }
         catch (Exception e) { Debug.LogWarning($"[Bridge] SetFunds: {e.Message}"); }
     }

@@ -15,6 +15,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { Charter } from "./charters";
 import { judgeFor } from "./judge";
 import { Cost, costOf, addCost } from "./pricing";
+import { recordSpend } from "../usage";
 import { DOORS, PendingAction, runTool, toolDefs, TOOL_LABELS } from "./tools";
 import { Stage, Status, Task, TaskEvent, monthKey, saveTask, updateAgent } from "./store";
 import { memoryFor } from "@/lib/growth/memory";
@@ -179,8 +180,10 @@ export class Pipeline {
   private async finish(): Promise<Task> {
     const t = this.task;
     await saveTask(t);
-    const usd = this.spent.usd;
+    const spent = this.spent;
+    const usd = spent.usd;
     this.spent = { inputTokens: 0, outputTokens: 0, searches: 0, usd: 0 };
+    await recordSpend(t.member, { agentId: t.agentId, agentName: t.agentName, activity: "work", cost: spent });
     await updateAgent(t.member, t.agentId, this.charter.trustRung, (r) => {
       r.spendUsd = Math.round((r.spendUsd + usd) * 1e6) / 1e6;
       const k = monthKey();

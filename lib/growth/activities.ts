@@ -126,7 +126,7 @@ export async function runActivity(member: string, owner: string, choice: Choice,
   await saveGrowth(member, g);
   if (run.cost.usd > 0) {
     await spendToday(run.cost.usd);
-    await chargeAgent(member, c.id, c.trustRung, run.cost.usd);
+    await chargeAgent(member, c.id, c.trustRung, run.cost, "growth", c.name);
   }
   return { agentId: c.id, name: c.name, activity: choice.activity, partner: choice.partner, summary, lessons: newLessons, usd: run.cost.usd };
 }

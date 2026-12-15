@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { spendBlock } from "@/lib/usage";
 import Anthropic from "@anthropic-ai/sdk";
 import { MEMBER_COOKIE, memberFromCookie } from "@/lib/household";
 import { charterOf } from "@/lib/pipeline/charters";
@@ -72,6 +73,8 @@ export async function POST(req: NextRequest) {
     case "run": {
       const apiKey = process.env.ANTHROPIC_API_KEY;
       if (!apiKey) return NextResponse.json({ error: "ANTHROPIC_API_KEY is not set on the server." }, { status: 500 });
+      const blocked = await spendBlock();
+      if (blocked) return NextResponse.json({ outcome: null, reason: blocked });
       const all = await residents(member.id);
       const agentId = String(body.agentId ?? "");
       const activity = body.activity;

@@ -4,6 +4,7 @@
 // Kept in lib/db.ts (Postgres when deployed, .data/ locally).
 
 import { safeId, store } from "../db";
+import { recordSpend, UsageActivity } from "../usage";
 import { Cost, zeroCost, addCost } from "./pricing";
 import { CheckResult } from "./judge";
 import { PendingAction } from "./tools";
@@ -99,8 +100,11 @@ export async function updateAgent(member: string, agentId: string, startRung: nu
 }
 
 /** Add spend that happened outside a work order (meeting plans, minutes, growth activities). */
-export async function chargeAgent(member: string, agentId: string, startRung: number, usd: number) {
+export async function chargeAgent(member: string, agentId: string, startRung: number, cost: number | Cost, activity: UsageActivity = "growth", agentName?: string) {
+  const c: Cost = typeof cost === "number" ? { ...zeroCost(), usd: cost } : cost;
+  const usd = c.usd;
   if (!(usd > 0)) return;
+  await recordSpend(member, { agentId, agentName, activity, cost: c });
   await updateAgent(member, agentId, startRung, (r) => {
     r.spendUsd = Math.round((r.spendUsd + usd) * 1e6) / 1e6;
     const k = monthKey();

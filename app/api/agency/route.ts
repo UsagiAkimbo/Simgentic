@@ -85,7 +85,7 @@ export async function POST(req: NextRequest) {
     }
     await saveGoal(g);
     const chair = chairOf(agency);
-    if (chair) await chargeAgent(member.id, chair.agentId, 2, g.cost.usd);
+    if (chair) await chargeAgent(member.id, chair.agentId, 2, g.cost.usd, "meeting");
     return NextResponse.json({ goal: await view(g) });
   }
 
@@ -152,7 +152,7 @@ export async function POST(req: NextRequest) {
     }
     await saveGoal(g);
     const chair = chairOf(agency);
-    if (chair) await chargeAgent(member.id, chair.agentId, 2, g.cost.usd - before);
+    if (chair) await chargeAgent(member.id, chair.agentId, 2, g.cost.usd - before, "meeting");
     return NextResponse.json({ goal: await view(g) });
   }
 

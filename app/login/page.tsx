@@ -42,7 +42,7 @@ export default function LoginPage() {
           <div className="text-5xl" aria-hidden>
             🧑‍💻
           </div>
-          <h1 className="mt-2 text-xl font-semibold">Sprite Agent</h1>
+          <h1 className="mt-2 text-xl font-semibold">Simgentic</h1>
           <p className="mt-1 text-sm text-slate-400">
             Enter the shared password to continue.
           </p>

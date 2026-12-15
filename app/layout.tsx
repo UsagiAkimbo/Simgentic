@@ -2,8 +2,8 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Sprite Agent",
-  description: "A sprite that does stuff for you.",
+  title: "Simgentic",
+  description: "Single-purpose AI agents that live in their own rooms and get things done for you.",
 };
 
 export const viewport: Viewport = {

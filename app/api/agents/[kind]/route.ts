@@ -5,6 +5,8 @@ import { DEFAULT_MODEL } from "@/lib/models";
 import { MEMBER_COOKIE, memberFromCookie } from "@/lib/household";
 import { agentKind, charterFor, publicKind } from "@/lib/agentKinds";
 import { AgentState, CallLog, Contact, loadState, saveState } from "@/lib/agentStore";
+import { costOf } from "@/lib/pipeline/pricing";
+import { recordSpend, spendBlock } from "@/lib/usage";
 
 // Single-function agents (templates/agents.json) for the signed-in household member.
 //   GET                                   → { agent, contacts, calls, history }
@@ -89,6 +91,11 @@ export async function POST(req: NextRequest, ctx: Ctx) {
   const anthropic = client();
   if (!anthropic) return NextResponse.json({ error: "ANTHROPIC_API_KEY is not set on the server." }, { status: 500 });
 
+  if (body.op === "talk" || body.op === "call") {
+    const blocked = await spendBlock();
+    if (blocked) return NextResponse.json({ error: blocked }, { status: 402 });
+  }
+
   if (body.op === "talk") {
     const said = typeof body.text === "string" ? body.text.trim().slice(0, MAX_TEXT) : "";
     if (!said) return NextResponse.json({ error: "Say something first." }, { status: 400 });
@@ -97,6 +104,7 @@ export async function POST(req: NextRequest, ctx: Ctx) {
     st.history.push({ role: "user", content: said });
     try {
       const msg = await anthropic.messages.create({ model: DEFAULT_MODEL, max_tokens: 1500, system, messages: st.history.slice(-30) });
+      await recordSpend(member.id, { agentId: `kind:${kind.id}`, agentName: kind.title, activity: "chat", cost: costOf(DEFAULT_MODEL, msg.usage) });
       const reply = text(msg) || "(no reply)";
       st.history.push({ role: "assistant", content: reply });
       await saveState(member.id, kind.id, st);
@@ -136,6 +144,7 @@ export async function POST(req: NextRequest, ctx: Ctx) {
     const system = `${charterFor(kind, member.name)}\n\n${contactsBlock(st.contacts)}\n\nThis is a practice call: ${member.name} is role-playing the caller to test you. Treat it exactly like a real call.`;
     try {
       const msg = await anthropic.messages.create({ model: DEFAULT_MODEL, max_tokens: 800, system, messages });
+      await recordSpend(member.id, { agentId: `kind:${kind.id}`, agentName: kind.title, activity: "call", cost: costOf(DEFAULT_MODEL, msg.usage) });
       const raw = text(msg);
       let r: Record<string, string> = {};
       const m = raw.match(/\{[\s\S]*\}/);

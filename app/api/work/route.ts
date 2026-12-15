@@ -4,12 +4,13 @@ import crypto from "node:crypto";
 import { MEMBER_COOKIE, memberFromCookie } from "@/lib/household";
 import { charterOf, publicCharter } from "@/lib/pipeline/charters";
 import { Decision, Pipeline, PipelineEvent } from "@/lib/pipeline/orchestrator";
-import { agentRecord, listTasks, loadAgents, loadTask, monthSpend, newTask, saveTask, updateAgent } from "@/lib/pipeline/store";
+import { agentRecord, listTasks, loadAgents, loadTask, newTask, saveTask, updateAgent } from "@/lib/pipeline/store";
+import { funds, spendBlock } from "@/lib/usage";
 import { DOORS, TOOL_LABELS } from "@/lib/pipeline/tools";
 
 // Work orders: the agent pipeline (lib/pipeline) for the signed-in household member.
 //   GET  ?agent=<id>                    → { agent (public charter + doors), record, tasks }
-//   GET  ?funds=1                       → { spentUsd, budgetUsd }   pipeline spend this month
+//   GET  ?funds=1                       → the household's spend this month, budget and credits (lib/usage.ts)
 //   POST { op: "create", agent, brief } → SSE: stage events, then the task
 //   POST { op: "decide", taskId, action, text?, ids? }
 //                                       → SSE, after the owner's decision (see Decision)
@@ -21,7 +22,6 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 300; // a full pipeline (build + review + a retry) can take minutes
 
 const MAX_BRIEF = 4000;
-const BUDGET_USD = 50; // matches the closed-beta cap per linked user
 const ACTIONS = new Set(["confirm", "correct", "proceed", "revise", "approve", "reject", "accept", "retry", "cancel", "resume"]);
 
 async function who(req: NextRequest) {
@@ -53,7 +53,7 @@ export async function GET(req: NextRequest) {
   if (!member) return NextResponse.json({ error: "Choose who's playing first." }, { status: 401 });
   const q = req.nextUrl.searchParams;
   if (q.get("funds")) {
-    return NextResponse.json({ spentUsd: Math.round((await monthSpend(member.id)) * 10000) / 10000, budgetUsd: BUDGET_USD });
+    return NextResponse.json(await funds());
   }
   const agentId = q.get("agent") ?? "";
   const charter = await charterOf(agentId, member.name);
@@ -83,6 +83,13 @@ export async function POST(req: NextRequest) {
 
   const anthropic = client();
   if (!anthropic) return NextResponse.json({ error: "ANTHROPIC_API_KEY is not set on the server." }, { status: 500 });
+
+  // Anything that makes the agent do more paid work waits while the budget or credits are spent.
+  const PAID = new Set(["confirm", "correct", "proceed", "revise", "retry", "resume"]);
+  if (body.op === "create" || (body.op === "decide" && PAID.has(body.action))) {
+    const blocked = await spendBlock();
+    if (blocked) return NextResponse.json({ error: blocked }, { status: 402 });
+  }
 
   if (body.op === "create") {
     const charter = await charterOf(String(body.agent ?? ""), member.name);

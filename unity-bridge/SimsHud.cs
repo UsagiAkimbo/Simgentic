@@ -62,7 +62,7 @@ public class SimsHud : MonoBehaviour
     string mode = "live";
 
     // Household funds (manifest, then live from the host).
-    float spentUsd = -1f, budgetUsd = 50f;
+    float spentUsd = -1f, budgetUsd = 50f, creditsLeftUsd = -1f;
     bool linked;
 
     void Awake()
@@ -115,6 +115,15 @@ public class SimsHud : MonoBehaviour
                 b.onClick.AddListener(() => SetAutonomy(id, true));
             }
             Btn(fundsBar, "MenuButton")?.onClick.AddListener(() => Toggle(menuPanel));
+            // Tapping the money opens Usage & credits on the host (components/UsagePanel.tsx).
+            foreach (var t in new[] { fundsText, fundsNote })
+            {
+                if (t == null) continue;
+                t.raycastTarget = true;
+                var b = t.GetComponent<Button>() ?? t.gameObject.AddComponent<Button>();
+                b.targetGraphic = t;
+                b.onClick.AddListener(() => HostBridge.Send("usage.open", ""));
+            }
         }
 
         notifications = Find("Notifications");
@@ -277,10 +286,10 @@ public class SimsHud : MonoBehaviour
         if (!linked) Notify("Funds not linked yet", "Household funds will track API spend once Claude Platform billing is linked.", Okay);
     }
 
-    /// <summary>Live funds from the host: {"spentUsd": 3.2, "budgetUsd": 50, "linked": true}.</summary>
-    public void SetFunds(float spent, float budget, bool isLinked)
+    /// <summary>Live funds from the host: spend this month, the monthly budget, and credits left (-1 = not set).</summary>
+    public void SetFunds(float spent, float budget, bool isLinked, float creditsLeft = -1f)
     {
-        spentUsd = spent; if (budget > 0) budgetUsd = budget; linked = isLinked;
+        spentUsd = spent; if (budget > 0) budgetUsd = budget; linked = isLinked; creditsLeftUsd = creditsLeft;
         RenderFunds();
     }
 
@@ -289,7 +298,10 @@ public class SimsHud : MonoBehaviour
         if (fundsText != null)
             fundsText.text = spentUsd < 0f ? $"§ —  of ${budgetUsd:0.00}" : $"§ ${Mathf.Max(0f, budgetUsd - spentUsd):0.00} left";
         if (fundsNote != null)
-            fundsNote.text = !linked ? "Billing not linked" : spentUsd < 0f ? "Linked" : $"${spentUsd:0.00} spent of ${budgetUsd:0.00}";
+            fundsNote.text = !linked ? "Billing not linked"
+                : spentUsd < 0f ? "Tap for usage"
+                : creditsLeftUsd >= 0f ? $"${spentUsd:0.00} spent · ~${creditsLeftUsd:0.00} credits"
+                : $"${spentUsd:0.00} spent of ${budgetUsd:0.00}";
     }
 
     public void ShowHousehold(IList<SimAgent> sims, string caption = null)
@@ -518,14 +530,70 @@ public class SimsHud : MonoBehaviour
                 if (t != null) t.gameObject.SetActive(false);
             }
         if (menuPanel != null)
-            foreach (var n in new[] { "Btn_Refresh", "Btn_Classic" })
+        {
+            var refresh = menuPanel.transform.Find("Btn_Refresh");
+            if (refresh != null) refresh.gameObject.SetActive(false);
+            // The website has no classic room: that button becomes Usage & credits.
+            var classic = Btn(menuPanel, "Btn_Classic");
+            if (classic != null && !usageButtonReady)
             {
-                var t = menuPanel.transform.Find(n);
-                if (t != null) t.gameObject.SetActive(false);
+                usageButtonReady = true;
+                classic.onClick.RemoveAllListeners();
+                classic.onClick.AddListener(() => { menuPanel.SetActive(false); HostBridge.Send("usage.open", ""); });
+                var label = classic.GetComponentInChildren<TMP_Text>(true);
+                if (label != null) label.text = "Usage & credits";
             }
+        }
+        if (menuPanel != null)
+        {
+            var body = Txt(menuPanel, "Body");
+            if (body != null) body.text = WebHelp;
+        }
         var back = root != null ? root.Find("FloorHud/BackButton") : null;
         if (back != null) back.gameObject.SetActive(false);
+        CloseGaps(mapPanel);
+        CloseGaps(menuPanel);
     }
+
+    bool usageButtonReady;
+    readonly HashSet<GameObject> closedPanels = new HashSet<GameObject>();
+
+    /// <summary>
+    /// Restack a panel's visible buttons top to bottom at their smallest original spacing, so
+    /// hiding some (website edition) leaves no holes. The HUD builder places buttons by anchors
+    /// (fractions of the panel), so that's what moves. Direct children with a Button only.
+    /// </summary>
+    void CloseGaps(GameObject panel)
+    {
+        if (panel == null || !closedPanels.Add(panel)) return; // once per panel: anchors are moved
+        var all = new List<RectTransform>();
+        foreach (Transform c in panel.transform)
+            if (c.GetComponent<Button>() != null && c.name != "CloseButton" && c is RectTransform rt) all.Add(rt);
+        if (all.Count < 2) return;
+        all.Sort((a, b) => b.anchorMax.y.CompareTo(a.anchorMax.y)); // top first
+        float step = float.MaxValue;
+        for (int i = 1; i < all.Count; i++)
+        {
+            float d = all[i - 1].anchorMax.y - all[i].anchorMax.y;
+            if (d > 0.001f) step = Mathf.Min(step, d);
+        }
+        if (step == float.MaxValue) return;
+        float top = all[0].anchorMax.y;
+        foreach (var rt in all)
+        {
+            if (!rt.gameObject.activeSelf) continue;
+            float h = rt.anchorMax.y - rt.anchorMin.y;
+            rt.anchorMax = new Vector2(rt.anchorMax.x, top);
+            rt.anchorMin = new Vector2(rt.anchorMin.x, top - h);
+            top -= step;
+        }
+    }
+
+    const string WebHelp =
+        "Each agent lives in its own room. Tap one to talk, give it a work order or check its memory. " +
+        "Build adds rooms; Map hires another agent. The clock sets agent life: Play and Fast let agents rest, " +
+        "practise and learn between jobs. The money at the top is what your agents have spent this month: " +
+        "tap it for usage, your budget and credits.";
 
     /// <summary>Open the Rooms district, reloading it if it's already open so a new room loads.</summary>
     public static void OpenRoomsScene() => LoadScene(RoomsScene, null);

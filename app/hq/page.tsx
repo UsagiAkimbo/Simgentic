@@ -7,6 +7,7 @@ import MemberPicker, { PublicMember } from "@/components/MemberPicker";
 import AgentPanel, { AgentMode } from "@/components/AgentPanel";
 import AgentPicker, { KindCard } from "@/components/AgentPicker";
 import LifePanel from "@/components/LifePanel";
+import UsagePanel from "@/components/UsagePanel";
 import MeetingRoomPanel from "@/components/MeetingRoomPanel";
 import WorkOrderPanel, { StageEvent, WorkTab } from "@/components/WorkOrderPanel";
 import { EDITION } from "@/lib/edition";
@@ -26,6 +27,7 @@ import { EDITION } from "@/lib/edition";
 //   agent.hire                     → the agent picker: hiring adds a furnished default room
 //   agency.meeting <floor>         → the Agency meeting room: a goal for the whole team
 //   life.settings                  → agent life & the household's daily growth budget
+//   usage.open                     → Usage & credits: this month's spend, budget, credits (lib/usage.ts)
 //   work.open | work.history | work.trust  <agent id>
 //                                  → work orders: the agent pipeline (components/WorkOrderPanel.tsx).
 //                                    Each stage goes back to Unity (SetAgentStage) so the agent's
@@ -61,6 +63,7 @@ export default function HQPage() {
   const [hireBusy, setHireBusy] = useState(false);
   const [meeting, setMeeting] = useState<number | null>(null);
   const [life, setLife] = useState(false);
+  const [usage, setUsage] = useState(false);
   const [autonomy, setAutonomy] = useState("play");
   const [lastActivity, setLastActivity] = useState<string | null>(null);
   const lifeBusy = useRef(false);
@@ -145,14 +148,17 @@ export default function HQPage() {
     }
   }, [sendRooms]);
 
-  // Funds bar: pipeline spend this month against the budget. Billing isn't linked yet.
+  // Funds bar: the household's API spend this month (lib/usage.ts) against its monthly budget,
+  // plus estimated credits left when the owner has entered a balance.
   const pushFunds = useCallback(() => {
     if (!memberRef.current) return;
     fetch("/api/work?funds=1", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
       .then((j) => {
         if (j && readyCount.current > 0) {
-          unity.current?.sendMessage("BridgeReceiver", "SetFunds", JSON.stringify({ spentUsd: j.spentUsd, budgetUsd: j.budgetUsd, linked: false }));
+          unity.current?.sendMessage("BridgeReceiver", "SetFunds", JSON.stringify({
+            spentUsd: j.spentUsd, budgetUsd: j.budgetUsd, linked: true, creditsLeftUsd: j.creditsLeftUsd ?? -1,
+          }));
         }
       })
       .catch(() => {});
@@ -302,6 +308,9 @@ export default function HQPage() {
         case "life.settings":
           setLife(true);
           break;
+        case "usage.open":
+          setPanel(null); setWork(null); setLife(false); setUsage(true);
+          break;
         case "agent.hire":
           openHire();
           break;
@@ -351,6 +360,7 @@ export default function HQPage() {
         <MeetingRoomPanel floor={meeting} onClose={() => setMeeting(null)} onEvent={onStage} onSpend={pushFunds}
           onOpenWork={(agentId) => { setMeeting(null); setWork({ agentId, tab: "order" }); }} />
       )}
+      {usage && <UsagePanel onClose={() => setUsage(false)} onChanged={pushFunds} />}
       {life && <LifePanel autonomy={autonomy} lastActivity={lastActivity} onClose={() => setLife(false)} />}
       {hiring && (
         <AgentPicker

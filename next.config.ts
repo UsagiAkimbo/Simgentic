@@ -6,6 +6,11 @@ const nextConfig: NextConfig = {
   outputFileTracingIncludes: {
     "/api/**": ["./templates/**/*"],
   },
+  // The website (lib/edition.ts) opens straight into the rooms instead of the old single-room
+  // sprite page. The desktop edition keeps / as it was.
+  async redirects() {
+    return process.env.NEXT_PUBLIC_SIMGENTIC_EDITION === "desktop" ? [] : [{ source: "/", destination: "/hq", permanent: false }];
+  },
 };
 
 export default nextConfig;
