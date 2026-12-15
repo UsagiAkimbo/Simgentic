@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { AUTH_COOKIE, sha256Hex } from "@/lib/auth";
 
 // Paths that must NOT be gated.
-const PUBLIC_PREFIXES = ["/login", "/api/auth"];
+// /api/phone is Twilio calling in: it checks X-Twilio-Signature itself (app/api/phone).
+const PUBLIC_PREFIXES = ["/login", "/api/auth", "/api/phone"];
 
 // Unity WebGL needs eval (framework boot) and wasm-unsafe-eval (WASM compile).
 // We scope the relaxed CSP to routes that host Unity; everything else gets a

@@ -8,6 +8,8 @@ import AgentPanel, { AgentMode } from "@/components/AgentPanel";
 import AgentPicker, { KindCard } from "@/components/AgentPicker";
 import LifePanel from "@/components/LifePanel";
 import UsagePanel from "@/components/UsagePanel";
+import BuyPanel from "@/components/BuyPanel";
+import PhonePanel from "@/components/PhonePanel";
 import MeetingRoomPanel from "@/components/MeetingRoomPanel";
 import WorkOrderPanel, { StageEvent, WorkTab } from "@/components/WorkOrderPanel";
 import { EDITION } from "@/lib/edition";
@@ -28,6 +30,9 @@ import { EDITION } from "@/lib/edition";
 //   agency.meeting <floor>         → the Agency meeting room: a goal for the whole team
 //   life.settings                  → agent life & the household's daily growth budget
 //   usage.open                     → Usage & credits: this month's spend, budget, credits (lib/usage.ts)
+//   buy.open                       → Buy mode in the Rooms: place objects that give agents abilities
+//   object.open <object>:<agent>   → a placed object's panel (the telephone → the phone line)
+// Placed objects go to Unity (SetDeployed) so they appear on the agents' desks.
 //   work.open | work.history | work.trust  <agent id>
 //                                  → work orders: the agent pipeline (components/WorkOrderPanel.tsx).
 //                                    Each stage goes back to Unity (SetAgentStage) so the agent's
@@ -64,6 +69,9 @@ export default function HQPage() {
   const [meeting, setMeeting] = useState<number | null>(null);
   const [life, setLife] = useState(false);
   const [usage, setUsage] = useState(false);
+  const [buy, setBuy] = useState(false);
+  const [phone, setPhone] = useState(false);
+  const [kinds, setKinds] = useState<KindCard[]>([]);
   const [autonomy, setAutonomy] = useState("play");
   const [lastActivity, setLastActivity] = useState<string | null>(null);
   const lifeBusy = useRef(false);
@@ -93,6 +101,13 @@ export default function HQPage() {
   const sendRooms = useCallback((j: { member: string; save: string; occupants: string }) => {
     unity.current?.sendMessage("BridgeReceiver", "SetRooms", JSON.stringify({ member: j.member, save: j.save, occupants: j.occupants }));
   }, []);
+  const pushDeployed = useCallback(() => {
+    if (!memberRef.current || readyCount.current === 0) return;
+    fetch("/api/objects", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => j && unity.current?.sendMessage("BridgeReceiver", "SetDeployed", JSON.stringify({ items: j.placed ?? [] })))
+      .catch(() => {});
+  }, []);
   const pushRooms = useCallback(() => {
     const m = memberRef.current;
     if (!m || readyCount.current === 0) return;
@@ -101,6 +116,7 @@ export default function HQPage() {
       .then((j) => {
         if (!j) return;
         sendRooms(j);
+        setKinds(j.kinds ?? []);
         const none = !(j.kinds as KindCard[]).some((k) => k.hired);
         const asked = window.localStorage.getItem(`sg.picker.${m.id}`);
         if (none && !asked) setHiring({ kinds: j.kinds, first: true, message: null });
@@ -124,6 +140,7 @@ export default function HQPage() {
       .then((j) => {
         if (j) {
           sendRooms(j);
+          setKinds(j.kinds ?? []);
           const none = !(j.kinds as KindCard[]).some((k) => k.hired);
           if (none && !window.localStorage.getItem(`sg.picker.${m.id}`)) setHiring({ kinds: j.kinds, first: true, message: null });
         }
@@ -251,6 +268,7 @@ export default function HQPage() {
     pushFunds();
     pushRooms();
     pushNeeds();
+    pushDeployed();
     if (readyCount.current === 1 && WEB) {
       unity.current?.sendMessage("BridgeReceiver", "SetEdition", "web");
       if (memberRef.current) enterRooms();
@@ -265,7 +283,7 @@ export default function HQPage() {
         unity.current?.sendMessage("BridgeReceiver", "SetAutonomy", saved);
       }
     }
-  }, [pushManifest, pushMember, pushFunds, pushRooms, pushNeeds, enterRooms]);
+  }, [pushManifest, pushMember, pushFunds, pushRooms, pushNeeds, pushDeployed, enterRooms]);
 
   const onUiEvent = useCallback(
     (e: UnityUiEvent) => {
@@ -310,6 +328,12 @@ export default function HQPage() {
           break;
         case "usage.open":
           setPanel(null); setWork(null); setLife(false); setUsage(true);
+          break;
+        case "buy.open":
+          setPanel(null); setWork(null); setBuy(true);
+          break;
+        case "object.open":
+          if (e.value?.startsWith("telephone:")) { setPanel(null); setWork(null); setBuy(false); setPhone(true); }
           break;
         case "agent.hire":
           openHire();
@@ -361,6 +385,11 @@ export default function HQPage() {
           onOpenWork={(agentId) => { setMeeting(null); setWork({ agentId, tab: "order" }); }} />
       )}
       {usage && <UsagePanel onClose={() => setUsage(false)} onChanged={pushFunds} />}
+      {buy && (
+        <BuyPanel kinds={kinds} onClose={() => setBuy(false)} onChanged={pushDeployed}
+          onOpenObject={(object) => { setBuy(false); if (object === "telephone") setPhone(true); }} />
+      )}
+      {phone && <PhonePanel onClose={() => setPhone(false)} onOpenMessages={() => { setPhone(false); setPanel({ kind: "secretary", mode: "messages" }); }} />}
       {life && <LifePanel autonomy={autonomy} lastActivity={lastActivity} onClose={() => setLife(false)} />}
       {hiring && (
         <AgentPicker

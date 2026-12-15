@@ -7,6 +7,7 @@ import { agentKind, charterFor, publicKind } from "@/lib/agentKinds";
 import { AgentState, CallLog, Contact, loadState, saveState } from "@/lib/agentStore";
 import { costOf } from "@/lib/pipeline/pricing";
 import { recordSpend, spendBlock } from "@/lib/usage";
+import { contactsBlock, secretaryTurn } from "@/lib/secretary";
 
 // Single-function agents (templates/agents.json) for the signed-in household member.
 //   GET                                   → { agent, contacts, calls, history }
@@ -23,7 +24,6 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 const MAX_TEXT = 4000;
-const CALL_ACTIONS = new Set(["continue", "put-through", "take-message", "do-not-call", "end"]);
 
 type Ctx = { params: Promise<{ kind: string }> };
 
@@ -43,10 +43,6 @@ function client(): Anthropic | null {
 
 const text = (msg: Anthropic.Message) => msg.content.filter((b): b is Anthropic.TextBlock => b.type === "text").map((b) => b.text).join("").trim();
 
-function contactsBlock(contacts: Contact[]): string {
-  if (!contacts.length) return "Contact list: (empty: nobody is on the ring-through list yet).";
-  return "Contact list (ring straight through):\n" + contacts.map((c) => `- ${c.name}${c.relation ? ` (${c.relation})` : ""}${c.phone ? `, ${c.phone}` : ""}`).join("\n");
-}
 
 export async function GET(req: NextRequest, ctx: Ctx) {
   const s = await setup(req, ctx);
@@ -128,41 +124,20 @@ export async function POST(req: NextRequest, ctx: Ctx) {
       st.calls.push(call);
     }
     const said = typeof body.text === "string" ? body.text.trim().slice(0, MAX_TEXT) : "";
-    if (said) call.transcript.push({ from: "caller", text: said });
-
-    // The call so far as a conversation: caller lines are user turns, the Secretary's are assistant turns.
-    const messages: Anthropic.MessageParam[] = [{ role: "user", content: `[Incoming call. Caller ID: ${call.callerId}. The line just connected; answer it.]` }];
-    for (const t of call.transcript) {
-      if (t.from === "secretary") messages.push({ role: "assistant", content: t.text });
-      else if (messages[messages.length - 1].role === "user") messages[messages.length - 1] = { role: "user", content: `${messages[messages.length - 1].content}\n${t.text}` };
-      else messages.push({ role: "user", content: t.text });
-    }
-    if (messages[messages.length - 1].role === "assistant") {
+    if (!said && call.transcript.length && call.transcript[call.transcript.length - 1].from === "secretary") {
       return NextResponse.json({ error: "Waiting for the caller to speak." }, { status: 400 });
     }
-
-    const system = `${charterFor(kind, member.name)}\n\n${contactsBlock(st.contacts)}\n\nThis is a practice call: ${member.name} is role-playing the caller to test you. Treat it exactly like a real call.`;
     try {
-      const msg = await anthropic.messages.create({ model: DEFAULT_MODEL, max_tokens: 800, system, messages });
-      await recordSpend(member.id, { agentId: `kind:${kind.id}`, agentName: kind.title, activity: "call", cost: costOf(DEFAULT_MODEL, msg.usage) });
-      const raw = text(msg);
-      let r: Record<string, string> = {};
-      const m = raw.match(/\{[\s\S]*\}/);
-      try { r = m ? JSON.parse(m[0]) : {}; } catch { r = {}; }
-      const reply = (r.reply || raw.replace(/\{[\s\S]*\}/, "").trim() || "Sorry, could you say that again?").slice(0, 1200);
-      const action = CALL_ACTIONS.has(r.action) ? r.action : "continue";
-      call.transcript.push({ from: "secretary", text: reply });
-      if (r.callerName) call.callerName = String(r.callerName).slice(0, 80);
-      if (r.callbackNumber) call.callbackNumber = String(r.callbackNumber).slice(0, 32);
-      if (r.category) call.category = String(r.category).slice(0, 20);
-      if (r.summary) call.summary = String(r.summary).slice(0, 400);
-      call.action = action;
-      const ended = action !== "continue" || call.transcript.length >= 40;
-      if (ended) call.endedAt = new Date().toISOString();
+      const r = await secretaryTurn({
+        anthropic, member, kind, contacts: st.contacts, call, said,
+        situation: `This is a practice call: ${member.name} is role-playing the caller to test you. Treat it exactly like a real call.`,
+      });
+      // In practice nothing is dialled, so putting the caller through ends the call too.
+      const ended = r.ended || r.action === "put-through";
+      if (ended && !call.endedAt) call.endedAt = new Date().toISOString();
       await saveState(member.id, kind.id, st as AgentState);
-      return NextResponse.json({ callId: call.id, reply, action, category: call.category ?? "unknown", callerName: call.callerName ?? "", summary: call.summary ?? "", ended });
+      return NextResponse.json({ callId: call.id, reply: r.reply, action: r.action, category: r.category, callerName: r.callerName, summary: r.summary, ended });
     } catch (e) {
-      if (said) call.transcript.pop();
       await saveState(member.id, kind.id, st);
       return NextResponse.json({ error: e instanceof Error ? e.message : "The Secretary couldn't answer." }, { status: 502 });
     }

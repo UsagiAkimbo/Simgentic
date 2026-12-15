@@ -77,6 +77,7 @@ public class AgentRoomsDirector : MonoBehaviour, StageRunner.IStationProvider
             }
         };
         SaveHelper.AutoLoadFile = "AutoSave";
+        Household.PlacedChanged += OnPlacedChanged;
         LoadAssignments();
         if (!string.IsNullOrEmpty(BridgeReceiver.PendingCityManifest))
         {
@@ -97,6 +98,7 @@ public class AgentRoomsDirector : MonoBehaviour, StageRunner.IStationProvider
 
     void OnDestroy()
     {
+        Household.PlacedChanged -= OnPlacedChanged;
         if (Instance != this) return;
         Instance = null;
         SaveHelper.LoadOverride = null;
@@ -221,19 +223,60 @@ public class AgentRoomsDirector : MonoBehaviour, StageRunner.IStationProvider
         occ.sim = sim;
         PlaceInRoom(occ);
 
-        if (kindId == "secretary" && phonePrefab != null)
+        occupants[id] = occ;
+        ApplyObjects(occ);
+        return occ;
+    }
+
+    // ---- Placed objects (Buy mode) ---------------------------------------------------------------
+    // Objects the member placed in this agent's room (Household.HasObject). Today: the telephone,
+    // which gives the Secretary her phone line; tapping it opens the line's panel on the host.
+    void ApplyObjects(Occupant occ)
+    {
+        if (occ?.sim == null) return;
+        bool want = phonePrefab != null && Household.HasObject("telephone", occ.kind);
+        if (want && occ.phone == null)
         {
             occ.phone = Instantiate(phonePrefab, transform);
-            occ.phone.name = "SecretaryPhone";
+            occ.phone.name = "Telephone_" + occ.kind;
             occ.phone.transform.localScale = Vector3.one * phoneScale;
-            occ.phone.transform.position = sim.transform.position + sim.transform.forward * 0.8f + Vector3.up * 0.05f;
+            occ.phone.transform.position = DeskSpot(occ);
             var it = occ.phone.AddComponent<Interactable>();
             it.objectId = "telephone";
+            it.slot = occ.kind;
             if (!occ.phone.TryGetComponent<Collider>(out _)) occ.phone.AddComponent<BoxCollider>().size = Vector3.one * 1.2f;
+            SimsHud.Instance?.Notify("Telephone placed", $"The {Kind(occ.kind)?.title ?? occ.kind} has a phone line. Tap the phone to set it up.", new Color(0.27f, 0.78f, 0.98f));
         }
+        else if (!want && occ.phone != null)
+        {
+            Destroy(occ.phone);
+            occ.phone = null;
+        }
+    }
 
-        occupants[id] = occ;
-        return occ;
+    // Where a placed object sits: on top of whatever stands in the middle of the room (the desk, in
+    // the furnished templates), found by looking straight down; the bare floor if nothing's there.
+    Vector3 DeskSpot(Occupant occ)
+    {
+        if (occ.tiles.Count == 0) return occ.sim.transform.position + Vector3.up * 0.05f;
+        var c = Vector3.zero;
+        foreach (var t in occ.tiles) c += t;
+        c /= occ.tiles.Count;
+        var hits = Physics.RaycastAll(c + Vector3.up * 6f, Vector3.down, 12f);
+        Array.Sort(hits, (x, y) => x.distance.CompareTo(y.distance));
+        foreach (var h in hits)
+        {
+            if (h.collider.isTrigger || h.point.y > c.y + 1.6f) continue;            // not a desk: too high or not solid
+            if (h.collider.GetComponentInParent<SimAgent>() != null) continue;      // not on someone's head
+            if (h.collider.GetComponentInParent<Interactable>() != null) continue;  // nor on another object
+            return h.point + Vector3.up * 0.02f;
+        }
+        return c;
+    }
+
+    void OnPlacedChanged()
+    {
+        foreach (var o in occupants.Values) ApplyObjects(o);
     }
 
     // The room's floor tiles, from its blueprint (the kit merges the built floor into one mesh, so
@@ -392,7 +435,7 @@ public class AgentRoomsDirector : MonoBehaviour, StageRunner.IStationProvider
             var it = h.collider.GetComponentInParent<Interactable>();
             if (it != null && it.objectId == "telephone")
             {
-                SimsHud.Instance?.OpenPhone(Household.MemberName);
+                HostBridge.Send("object.open", "telephone:" + (string.IsNullOrEmpty(it.slot) ? "secretary" : it.slot));
                 return;
             }
         }

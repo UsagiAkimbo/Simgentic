@@ -42,7 +42,17 @@
         "SO_Deskphone_01"
       ],
       "opens": "connectors",
-      "description": "Connectors and plugins the agent can call out to (MCP servers, Higgsfield, Streamlabs...)."
+      "description": "Connectors and plugins the agent can call out to (MCP servers, Higgsfield, Streamlabs...).",
+      "deploy": {
+        "ability": "phone-line",
+        "label": "Phone line",
+        "agents": [
+          "secretary"
+        ],
+        "about": "A real phone line. Forward your cell to a Twilio number and the Secretary answers it: family rings through to you, she takes messages, and robocalls and scammers get politely turned away.",
+        "setup": "Needs a Twilio account and phone number (Twilio bills a small monthly fee for the number plus per-minute call charges), and call forwarding on your cell.",
+        "kit": "SO_Deskphone_01"
+      }
     },
     {
       "id": "file-box",

@@ -23,7 +23,7 @@ export const ACTIVITIES = ["chat", "call", "work", "growth", "meeting"] as const
 export type UsageActivity = (typeof ACTIVITIES)[number];
 export const ACTIVITY_LABELS: Record<UsageActivity, string> = {
   chat: "Talking with agents",
-  call: "Practice calls",
+  call: "Phone calls (real and practice)",
   work: "Work orders",
   growth: "Agent life (sleep, practice, huddles)",
   meeting: "Agency meetings",

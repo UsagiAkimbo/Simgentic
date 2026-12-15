@@ -444,6 +444,11 @@ public class SimsHud : MonoBehaviour
     public void SetMode(string id)
     {
         ClosePie();
+        if (id == "buy" && AgentRoomsDirector.Instance != null)
+        {
+            HostBridge.Send("buy.open", ""); // objects that give agents abilities (components/BuyPanel)
+            return;
+        }
         if (id == "build" && AgentRoomsDirector.Instance != null)
         {
             AgentRoomsDirector.Instance.OpenBuildMenu(); // the kit's room list and blueprint tools

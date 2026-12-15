@@ -9,6 +9,27 @@ public static class Household
 {
     [System.Serializable] class MemberMsg { public string id; public string name; }
 
+    // ---- Placed objects (app/api/objects, lib/deploy.ts) -------------------------------------
+    // Objects the member has placed in agents' rooms, as "object:agent" (e.g. "telephone:secretary").
+    // Placing one gives that agent an ability; AgentRoomsDirector shows it on the agent's desk.
+    [System.Serializable] class PlacedItem { public string @object; public string agent; }
+    [System.Serializable] class PlacedMsg { public PlacedItem[] items; }
+    static readonly System.Collections.Generic.HashSet<string> placed = new System.Collections.Generic.HashSet<string>();
+    public static event System.Action PlacedChanged;
+    public static bool HasObject(string obj, string agent) => placed.Contains(obj + ":" + agent);
+
+    public static void SetPlacedJson(string json)
+    {
+        try
+        {
+            var m = JsonUtility.FromJson<PlacedMsg>(json);
+            placed.Clear();
+            if (m?.items != null) foreach (var i in m.items) if (i != null) placed.Add(i.@object + ":" + i.agent);
+            PlacedChanged?.Invoke();
+        }
+        catch (System.Exception e) { Debug.LogWarning($"[Household] Bad placed objects: {e.Message}"); }
+    }
+
     public static string MemberId { get; private set; } = "owner";
     public static string MemberName { get; private set; } = "You";
     public static event System.Action Changed;

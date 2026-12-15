@@ -18,6 +18,19 @@ export type CallLog = {
   action?: string;
   summary?: string;
   transcript: CallTurn[];
+  /** A real call on the phone line (lib/phone.ts), not a practice call. */
+  live?: boolean;
+  callSid?: string;
+  /** The caller's number as the phone network gave it. */
+  from?: string;
+  /** SHAKEN/STIR caller ID verification from Twilio (StirVerstat), when the network sent one. */
+  verstat?: string;
+  /** Put-through to the owner's cell: ringing, then accepted (pressed 1) or missed. */
+  putThrough?: "ringing" | "accepted" | "missed";
+  /** Turns in a row where the caller said nothing. */
+  silence?: number;
+  /** What the Secretary was told about this caller (caller ID facts), reused on every turn. */
+  situation?: string;
 };
 export type AgentState = { history: Turn[]; contacts: Contact[]; calls: CallLog[] };
 
