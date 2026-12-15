@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using RoomBuildingStarterKit.BuildSystem;
 using RoomBuildingStarterKit.Common;
 using RoomBuildingStarterKit.Components;
+using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
@@ -26,6 +27,12 @@ public class AgentRoomsDirector : MonoBehaviour, StageRunner.IStationProvider
     [SerializeField] float simScale = 0.95f;
     [SerializeField] GameObject phonePrefab;
     [SerializeField] float phoneScale = 0.5f;
+    [SerializeField] GameObject cabinetPrefab;   // the Health Aide's and HR's filing cabinet
+    [SerializeField] float cabinetScale = 1f;
+    [SerializeField] GameObject easelPrefab;     // the Art Director's easel (the kit's whiteboard)
+    [SerializeField] float easelScale = 1f;
+    [SerializeField] float wallObjectYaw = 0f;   // turn wall objects so their front faces the room
+    [SerializeField] Vector2 glanceEverySeconds = new Vector2(60f, 150f);
     [SerializeField] float scanSeconds = 0.5f;
 
     public static AgentRoomsDirector Instance { get; private set; }
@@ -36,9 +43,13 @@ public class AgentRoomsDirector : MonoBehaviour, StageRunner.IStationProvider
         public string kind;
         public GameObject room;
         public SimAgent sim;
-        public GameObject phone;
+        public readonly Dictionary<string, GameObject> objects = new Dictionary<string, GameObject>();
+        public readonly HashSet<int> blocked = new HashSet<int>(); // tiles furniture stands on
         public readonly List<Vector3> tiles = new List<Vector3>();
         public float strollTimer;
+        public float glanceTimer;
+        public float bubbleTimer;
+        public TextMeshPro bubble;
     }
 
     [Serializable] class Assignment { public string roomId; public string kind; }
@@ -112,6 +123,7 @@ public class AgentRoomsDirector : MonoBehaviour, StageRunner.IStationProvider
         if (scanTimer <= 0f) { scanTimer = scanSeconds; Scan(); }
         HandleTaps();
         Stroll();
+        Glance();
     }
 
     // ---- Agent kinds ---------------------------------------------------------------------------
@@ -140,9 +152,11 @@ public class AgentRoomsDirector : MonoBehaviour, StageRunner.IStationProvider
             skills = new[] { "Call screening", "Messages", "Contacts", "Do-Not-Call requests", "Scam awareness" }, objects = new[] { "telephone", "inbox", "file-box", "notepad" },
             actions = new[] { "practice-call", "messages", "contacts", "talk" } },
         new TowerFloors.AgentKindDef { id = "health-aide", title = "Health Aide", tagline = "Keeps track of medications, appointments and questions for the doctor.", color = "#3BD1A0",
-            skills = new[] { "Medication schedule", "Refill reminders", "Appointments", "Visit preparation" }, objects = new[] { "calendar", "notepad" }, actions = new[] { "talk" } },
+            skills = new[] { "Medication schedule", "Refill reminders", "Appointments", "Visit preparation" }, objects = new[] { "filing-cabinet", "calendar", "notepad" }, actions = new[] { "talk" } },
         new TowerFloors.AgentKindDef { id = "hr-generalist", title = "HR Generalist", tagline = "Policies, hiring, onboarding and employee questions, by the book.", color = "#7FB0F0",
-            skills = new[] { "Policies & handbooks", "Job descriptions", "Interview guides", "Onboarding" }, objects = new[] { "inbox", "computer" }, actions = new[] { "talk" } },
+            skills = new[] { "Policies & handbooks", "Job descriptions", "Interview guides", "Onboarding" }, objects = new[] { "filing-cabinet", "inbox", "computer" }, actions = new[] { "talk" } },
+        new TowerFloors.AgentKindDef { id = "art-director", title = "Art Director", tagline = "Turns your ideas into images: flyers, characters, product shots and scenes, in a consistent style.", color = "#E35DA0",
+            skills = new[] { "Image making", "Style consistency", "Prompt craft", "Visual briefs" }, objects = new[] { "easel", "notepad", "file-box" }, actions = new[] { "talk" } },
     };
 
     // ---- Rooms → occupants ---------------------------------------------------------------------
@@ -228,30 +242,142 @@ public class AgentRoomsDirector : MonoBehaviour, StageRunner.IStationProvider
         return occ;
     }
 
-    // ---- Placed objects (Buy mode) ---------------------------------------------------------------
-    // Objects the member placed in this agent's room (Household.HasObject). Today: the telephone,
-    // which gives the Secretary her phone line; tapping it opens the line's panel on the host.
+    // ---- Objects in the room ---------------------------------------------------------------------
+    // What the agent's abilities live in. Bought (Buy mode, Household.HasObject): the telephone on
+    // the desk, the Secretary's phone line. Included with the agent (the host lists them as placed
+    // too): the filing cabinet against a wall for the Health Aide and HR, holding their reference
+    // drawers; the easel for the Art Director. Tapping any of them opens its panel on the host
+    // (object.open <object>:<agent>), so one object holds several functions.
+    enum Spot { Desk, Wall }
+    struct ObjectSpec { public string id; public GameObject prefab; public float scale; public Spot spot; public string placedNote; }
+
+    IEnumerable<ObjectSpec> ObjectSpecs()
+    {
+        yield return new ObjectSpec { id = "telephone", prefab = phonePrefab, scale = phoneScale, spot = Spot.Desk, placedNote = "has a phone line. Tap the phone to set it up." };
+        yield return new ObjectSpec { id = "filing-cabinet", prefab = cabinetPrefab, scale = cabinetScale, spot = Spot.Wall };
+        yield return new ObjectSpec { id = "easel", prefab = easelPrefab, scale = easelScale, spot = Spot.Wall };
+    }
+
     void ApplyObjects(Occupant occ)
     {
         if (occ?.sim == null) return;
-        bool want = phonePrefab != null && Household.HasObject("telephone", occ.kind);
-        if (want && occ.phone == null)
+        foreach (var spec in ObjectSpecs())
         {
-            occ.phone = Instantiate(phonePrefab, transform);
-            occ.phone.name = "Telephone_" + occ.kind;
-            occ.phone.transform.localScale = Vector3.one * phoneScale;
-            occ.phone.transform.position = DeskSpot(occ);
-            var it = occ.phone.AddComponent<Interactable>();
-            it.objectId = "telephone";
-            it.slot = occ.kind;
-            if (!occ.phone.TryGetComponent<Collider>(out _)) occ.phone.AddComponent<BoxCollider>().size = Vector3.one * 1.2f;
-            SimsHud.Instance?.Notify("Telephone placed", $"The {Kind(occ.kind)?.title ?? occ.kind} has a phone line. Tap the phone to set it up.", new Color(0.27f, 0.78f, 0.98f));
+            bool want = spec.prefab != null && Household.HasObject(spec.id, occ.kind);
+            occ.objects.TryGetValue(spec.id, out var have);
+            if (want && have == null)
+            {
+                var go = Instantiate(spec.prefab, transform);
+                go.name = $"{spec.id}_{occ.kind}";
+                go.transform.localScale = Vector3.one * spec.scale;
+                EnsureTapCollider(go);
+                if (spec.spot == Spot.Desk) go.transform.position = DeskSpot(occ);
+                else PlaceAgainstWall(occ, go);
+                var it = go.AddComponent<Interactable>();
+                it.objectId = spec.id;
+                it.slot = occ.kind;
+                occ.objects[spec.id] = go;
+                if (!string.IsNullOrEmpty(spec.placedNote))
+                    SimsHud.Instance?.Notify($"{Label(spec.id)} placed", $"The {Kind(occ.kind)?.title ?? occ.kind} {spec.placedNote}", new Color(0.27f, 0.78f, 0.98f));
+            }
+            else if (!want && have != null)
+            {
+                Destroy(have);
+                occ.objects.Remove(spec.id);
+            }
         }
-        else if (!want && occ.phone != null)
+    }
+
+    static bool IsRoomObject(string id) => id == "telephone" || id == "filing-cabinet" || id == "easel";
+
+    static string Label(string id) => id == "filing-cabinet" ? "Filing cabinet" : id.Length > 0 ? char.ToUpper(id[0]) + id.Substring(1) : id;
+
+    // A box collider around the object's meshes so a tap anywhere on it lands (set while it still
+    // has no rotation, so the box lines up with the model).
+    static void EnsureTapCollider(GameObject go)
+    {
+        if (go.GetComponentInChildren<Collider>() != null) return;
+        var rs = go.GetComponentsInChildren<Renderer>();
+        var box = go.AddComponent<BoxCollider>();
+        if (rs.Length == 0) { box.size = Vector3.one; return; }
+        var b = rs[0].bounds;
+        foreach (var r in rs) b.Encapsulate(r.bounds);
+        var s = go.transform.lossyScale;
+        box.center = go.transform.InverseTransformPoint(b.center);
+        box.size = new Vector3(b.size.x / Mathf.Max(0.001f, s.x), b.size.y / Mathf.Max(0.001f, s.y), b.size.z / Mathf.Max(0.001f, s.z));
+    }
+
+    // Wall furniture: against the room's far wall as the camera sees it (so it's in view and easy
+    // to tap, never hidden behind the near wall), toward a corner, backed onto the wall and facing
+    // into the room. A thin object (the whiteboard easel) turns so its flat side faces the room.
+    // Agents don't stroll onto its tile.
+    void PlaceAgainstWall(Occupant occ, GameObject go)
+    {
+        if (occ.tiles.Count == 0) { go.transform.position = occ.sim.transform.position + occ.sim.transform.forward; return; }
+        var c = Centre(occ);
+        var fwd = Camera.main != null ? Camera.main.transform.forward : Vector3.forward;
+        fwd.y = 0f;
+        // The far wall's direction: the world axis nearest the camera's view direction.
+        var wall = Mathf.Abs(fwd.x) >= Mathf.Abs(fwd.z) ? new Vector3(Mathf.Sign(fwd.x), 0f, 0f) : new Vector3(0f, 0f, Mathf.Sign(fwd.z));
+        var side = Vector3.Cross(Vector3.up, wall);
+        int best = -1; float score = float.MinValue;
+        for (int i = 0; i < occ.tiles.Count; i++)
         {
-            Destroy(occ.phone);
-            occ.phone = null;
+            if (occ.blocked.Contains(i)) continue;
+            var d = occ.tiles[i] - c;
+            float sc = Vector3.Dot(d, wall) * 3f + Mathf.Abs(Vector3.Dot(d, side)); // deepest row first, then out to a corner
+            if (sc > score) { score = sc; best = i; }
         }
+        if (best < 0) best = 0;
+        occ.blocked.Add(best);
+        var t = occ.tiles[best];
+        var floor = new Vector3(t.x, t.y - 0.2f + 0.01f, t.z);
+
+        // Face the room; if the model is thinner front-to-back sideways, turn it a quarter.
+        go.transform.position = floor;
+        go.transform.rotation = Quaternion.LookRotation(-wall, Vector3.up) * Quaternion.Euler(0f, wallObjectYaw, 0f);
+        var b = Bounds(go);
+        float across = Mathf.Abs(wall.x) > 0.5f ? b.size.z : b.size.x, depth = Mathf.Abs(wall.x) > 0.5f ? b.size.x : b.size.z;
+        if (across < depth * 0.6f) { go.transform.rotation *= Quaternion.Euler(0f, 90f, 0f); b = Bounds(go); depth = Mathf.Abs(wall.x) > 0.5f ? b.size.x : b.size.z; }
+
+        // Back it onto the wall. Walls stand on the tile's edge, 1 m out from its centre (tiles are
+        // 2 m); the kit's walls have no colliders, so a raycast only shortens that when something
+        // solid (other furniture) is closer.
+        var from = floor + Vector3.up * 1f;
+        float reach = 1f;
+        foreach (var h in SortedHits(from, wall, reach))
+        {
+            if (h.collider.isTrigger || h.collider.transform.IsChildOf(go.transform)) continue;
+            if (h.collider.GetComponentInParent<SimAgent>() != null || h.collider.GetComponentInParent<Interactable>() != null) continue;
+            reach = h.distance;
+            break;
+        }
+        float back = Mathf.Clamp(reach - depth * 0.5f - 0.04f, 0f, 0.95f);
+        var offset = b.center - go.transform.position; offset.y = 0f;
+        go.transform.position = floor + wall * back - Vector3.Project(offset, wall);
+    }
+
+    static RaycastHit[] SortedHits(Vector3 from, Vector3 dir, float dist)
+    {
+        var hits = Physics.RaycastAll(from, dir, dist);
+        Array.Sort(hits, (x, y) => x.distance.CompareTo(y.distance));
+        return hits;
+    }
+
+    static Bounds Bounds(GameObject go)
+    {
+        var rs = go.GetComponentsInChildren<Renderer>();
+        if (rs.Length == 0) return new Bounds(go.transform.position, Vector3.one * 0.5f);
+        var b = rs[0].bounds;
+        foreach (var r in rs) b.Encapsulate(r.bounds);
+        return b;
+    }
+
+    static Vector3 Centre(Occupant occ)
+    {
+        var c = Vector3.zero;
+        foreach (var t in occ.tiles) c += t;
+        return occ.tiles.Count > 0 ? c / occ.tiles.Count : c;
     }
 
     // Where a placed object sits: on top of whatever stands in the middle of the room (the desk, in
@@ -313,6 +439,120 @@ public class AgentRoomsDirector : MonoBehaviour, StageRunner.IStationProvider
         }
         occ.sim.transform.position = p;
         occ.strollTimer = UnityEngine.Random.Range(6f, 12f);
+        if (occ.glanceTimer <= 0f) occ.glanceTimer = UnityEngine.Random.Range(20f, 60f); // the first look comes sooner
+    }
+
+    // ---- Weather glances --------------------------------------------------------------------------
+    // Now and then an agent goes to look outside: to a window in its room if it has one (the kit's
+    // window walls), otherwise to the outer edge of the room to look up at the sky, and says what
+    // it sees ("72°F · Sunny", from Household.Weather). Paused with the clock; never mid-work.
+    void Glance()
+    {
+        float dt = Time.deltaTime * SimAgent.WorldSpeed;
+        foreach (var occ in occupants.Values)
+        {
+            if (occ.bubble != null && occ.bubble.gameObject.activeSelf)
+            {
+                occ.bubbleTimer -= Time.unscaledDeltaTime;
+                if (occ.bubbleTimer <= 0f || (occ.sim != null && StageRunner.IsBusy(occ.sim))) occ.bubble.gameObject.SetActive(false);
+                else if (Camera.main != null)
+                {
+                    // Readable from wherever the camera is, like the work-order tags (StageRunner).
+                    var cam = Camera.main.transform;
+                    var bt = occ.bubble.transform;
+                    bt.rotation = Quaternion.LookRotation(bt.position - cam.position, cam.up);
+                    float dist = Vector3.Distance(cam.position, bt.position);
+                    bt.localScale = Vector3.one * Mathf.Clamp(dist / 21f, 0.5f, 4f) / Mathf.Max(0.01f, occ.sim.transform.lossyScale.y);
+                }
+            }
+            if (dt <= 0f || occ.sim == null || !occ.sim.isActiveAndEnabled || occ.sim.Walking) continue;
+            if (SimSelection.Current == occ.sim || StageRunner.IsBusy(occ.sim)) continue;
+            occ.glanceTimer -= dt;
+            if (occ.glanceTimer > 0f) continue;
+            occ.glanceTimer = UnityEngine.Random.Range(glanceEverySeconds.x, Mathf.Max(glanceEverySeconds.x, glanceEverySeconds.y));
+            string line = Household.WeatherLine();
+            if (string.IsNullOrEmpty(line)) continue; // no home set: nothing to look at
+
+            occ.strollTimer = UnityEngine.Random.Range(10f, 18f); // stay at the window a while
+            if (TryWindow(occ, out var stand, out var look))
+            {
+                var sim = occ.sim;
+                sim.WalkPath(new[] { stand }, () => { sim.Face(look); sim.Play("Looking Around"); Say(occ, line); });
+            }
+            else
+            {
+                // No window: step to the room's edge and look up at the sky.
+                var c = Centre(occ);
+                int edge = -1; float far = -1f;
+                for (int i = 0; i < occ.tiles.Count; i++)
+                {
+                    if (occ.blocked.Contains(i)) continue;
+                    float d = (occ.tiles[i] - c).sqrMagnitude;
+                    if (d > far) { far = d; edge = i; }
+                }
+                var sim = occ.sim;
+                if (edge < 0) { sim.Play("Looking Around"); Say(occ, line); continue; }
+                var spot = occ.tiles[edge];
+                var outward = spot - c; outward.y = 0f;
+                var sky = spot + (outward.sqrMagnitude > 0.01f ? outward.normalized : sim.transform.forward) * 3f;
+                sim.WalkPath(new[] { spot }, () => { sim.Face(sky); sim.Play("Looking Around"); Say(occ, line); });
+            }
+        }
+    }
+
+    // A window in the room: any child whose name says Window (the kit names its window walls so).
+    // Stand on the floor tile nearest to it and look at it.
+    bool TryWindow(Occupant occ, out Vector3 stand, out Vector3 look)
+    {
+        stand = look = default;
+        if (occ.room == null || occ.tiles.Count == 0) return false;
+        Transform window = null; float near = float.MaxValue;
+        var me = occ.sim.transform.position;
+        foreach (var t in occ.room.GetComponentsInChildren<Transform>())
+        {
+            if (t.name.IndexOf("window", StringComparison.OrdinalIgnoreCase) < 0) continue;
+            if (!t.gameObject.activeInHierarchy) continue;
+            float d = (t.position - me).sqrMagnitude;
+            if (d < near) { near = d; window = t; }
+        }
+        if (window == null) return false;
+        var r = window.GetComponentInChildren<Renderer>();
+        look = r != null ? r.bounds.center : window.position;
+        int best = -1; float bd = float.MaxValue;
+        for (int i = 0; i < occ.tiles.Count; i++)
+        {
+            if (occ.blocked.Contains(i)) continue;
+            var f = occ.tiles[i] - look; f.y = 0f;
+            if (f.sqrMagnitude < bd) { bd = f.sqrMagnitude; best = i; }
+        }
+        if (best < 0) return false;
+        stand = occ.tiles[best];
+        look.y = stand.y + 1.5f;
+        return true;
+    }
+
+    void Say(Occupant occ, string text)
+    {
+        if (occ.sim == null || StageRunner.IsBusy(occ.sim)) return;
+        if (occ.bubble == null)
+        {
+            var go = new GameObject("WeatherTag") { hideFlags = HideFlags.DontSave };
+            go.transform.SetParent(occ.sim.transform, false);
+            go.transform.localPosition = Vector3.up * (Mathf.Max(occ.sim.HeadTop, 1.8f) + 0.6f) / Mathf.Max(0.01f, occ.sim.transform.lossyScale.y);
+            var tmp = go.AddComponent<TextMeshPro>();
+            tmp.alignment = TextAlignmentOptions.Center;
+            tmp.fontSize = 3f;
+            tmp.fontStyle = FontStyles.Bold;
+            tmp.outlineWidth = 0.25f;
+            tmp.outlineColor = new Color32(10, 14, 24, 255);
+            tmp.color = new Color(0.95f, 0.97f, 1f);
+            tmp.rectTransform.sizeDelta = new Vector2(8f, 2f);
+            tmp.textWrappingMode = TextWrappingModes.NoWrap;
+            occ.bubble = tmp;
+        }
+        occ.bubble.text = text;
+        occ.bubble.gameObject.SetActive(true);
+        occ.bubbleTimer = 4.5f;
     }
 
     void Stroll()
@@ -327,8 +567,9 @@ public class AgentRoomsDirector : MonoBehaviour, StageRunner.IStationProvider
             occ.strollTimer -= dt;
             if (occ.strollTimer > 0f) continue;
             occ.strollTimer = UnityEngine.Random.Range(8f, 16f);
-            var t = occ.tiles[UnityEngine.Random.Range(0, occ.tiles.Count)];
-            occ.sim.WalkPath(new[] { t });
+            int pick = UnityEngine.Random.Range(0, occ.tiles.Count);
+            if (occ.blocked.Contains(pick)) continue; // furniture stands there; try again next time
+            occ.sim.WalkPath(new[] { occ.tiles[pick] });
         }
     }
 
@@ -393,7 +634,8 @@ public class AgentRoomsDirector : MonoBehaviour, StageRunner.IStationProvider
         {
             if (SimSelection.Current == occ.sim) SimSelection.Clear();
             if (occ.sim != null) Destroy(occ.sim.gameObject);
-            if (occ.phone != null) Destroy(occ.phone);
+            foreach (var o in occ.objects.Values) if (o != null) Destroy(o);
+            occ.objects.Clear();
             occupants.Remove(roomId);
         }
         if (forget && assignments.Remove(roomId)) SaveAssignments();
@@ -432,10 +674,11 @@ public class AgentRoomsDirector : MonoBehaviour, StageRunner.IStationProvider
                 SimsHud.Instance?.OpenPie(pos, sim);
                 return;
             }
+            // A room object (telephone, filing cabinet, easel): its panel on the host.
             var it = h.collider.GetComponentInParent<Interactable>();
-            if (it != null && it.objectId == "telephone")
+            if (it != null && IsRoomObject(it.objectId))
             {
-                HostBridge.Send("object.open", "telephone:" + (string.IsNullOrEmpty(it.slot) ? "secretary" : it.slot));
+                HostBridge.Send("object.open", it.objectId + ":" + (string.IsNullOrEmpty(it.slot) ? "secretary" : it.slot));
                 return;
             }
         }

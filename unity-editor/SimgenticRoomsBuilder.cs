@@ -11,6 +11,7 @@ using System.IO;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using Object = UnityEngine.Object;
 
 namespace Simgentic.EditorTools
 {
@@ -54,6 +55,7 @@ namespace Simgentic.EditorTools
             dso.FindProperty("phonePrefab").objectReferenceValue = AssetDatabase.LoadAssetAtPath<GameObject>(Kit + "SO_Deskphone_01.prefab");
             dso.FindProperty("phoneScale").floatValue = 1.0f;
             dso.ApplyModifiedPropertiesWithoutUndo();
+            WireRoomObjects(director);
 
             var bridgeAsset = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/BridgeReceiver.prefab");
             if (bridgeAsset != null) PrefabUtility.InstantiatePrefab(bridgeAsset, scene);
@@ -62,6 +64,37 @@ namespace Simgentic.EditorTools
             EditorSceneManager.SaveScene(scene, RoomsScenePath);
             EnsureInBuild(RoomsScenePath);
             Debug.Log("[Simgentic] Built " + RoomsScenePath);
+        }
+
+        // The furniture that agents' abilities live in (the filing cabinet, the easel), set on the
+        // scene's AgentRoomsDirector. Part of Build Rooms Scene; also its own menu item so an
+        // existing Rooms scene gets them without being rebuilt.
+        [MenuItem("Tools/Simgentic/Rooms/Wire Room Objects", priority = 411)]
+        public static void WireRoomObjectsMenu()
+        {
+            if (Application.isPlaying) { Debug.LogError("[Simgentic] Leave Play mode first."); return; }
+            var scene = EditorSceneManager.OpenScene(RoomsScenePath, OpenSceneMode.Single);
+            var director = Object.FindAnyObjectByType<AgentRoomsDirector>();
+            if (director == null) { Debug.LogError("[Simgentic] No AgentRoomsDirector in " + RoomsScenePath + "; run Build Rooms Scene."); return; }
+            WireRoomObjects(director);
+            EditorSceneManager.MarkSceneDirty(scene);
+            EditorSceneManager.SaveScene(scene, RoomsScenePath);
+            Debug.Log("[Simgentic] Wired room objects in " + RoomsScenePath);
+        }
+
+        static void WireRoomObjects(AgentRoomsDirector director)
+        {
+            var dso = new SerializedObject(director);
+            void Set(string field, string prefab)
+            {
+                var go = AssetDatabase.LoadAssetAtPath<GameObject>(Kit + prefab);
+                if (go == null) Debug.LogWarning("[Simgentic] Missing " + Kit + prefab);
+                dso.FindProperty(field).objectReferenceValue = go;
+            }
+            Set("cabinetPrefab", "SO_FileCabinet_01.prefab");
+            Set("easelPrefab", "SO_Whiteboard.prefab");
+            dso.FindProperty("easelScale").floatValue = 0.5f; // the kit's whiteboard is 3.6 m wide at 1:1
+            dso.ApplyModifiedPropertiesWithoutUndo();
         }
 
         // Default rooms (templates/rooms/<kind>.json) are made by building furnished rooms in

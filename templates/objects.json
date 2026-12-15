@@ -167,6 +167,49 @@
       ],
       "opens": "reserved",
       "description": "Reserved. Mr. Pena has plans."
+    },
+    {
+      "id": "filing-cabinet",
+      "label": "Filing cabinet",
+      "scope": "room",
+      "kit": [
+        "SO_FileCabinet_01"
+      ],
+      "opens": "skills",
+      "description": "Holds an agent's reference tools in drawers, plus its file box.",
+      "deploy": {
+        "ability": "reference-drawers",
+        "label": "Reference drawers",
+        "agents": [
+          "health-aide",
+          "hr-generalist"
+        ],
+        "included": true,
+        "about": "Comes with the agent. Each drawer is one of its tools: tap the cabinet to open a drawer and use it yourself.",
+        "setup": "Nothing to set up.",
+        "kit": "SO_FileCabinet_01"
+      }
+    },
+    {
+      "id": "easel",
+      "label": "Easel",
+      "scope": "room",
+      "kit": [
+        "SO_Whiteboard"
+      ],
+      "opens": "art",
+      "description": "Where the Art Director makes images; tap it to make one yourself or see the gallery.",
+      "deploy": {
+        "ability": "image-making",
+        "label": "Image making",
+        "agents": [
+          "art-director"
+        ],
+        "included": true,
+        "about": "Comes with the Art Director. Tap it to see everything made so far, or to make an image yourself.",
+        "setup": "Each image counts toward your monthly budget.",
+        "kit": "SO_Whiteboard"
+      }
     }
   ]
 }

@@ -304,6 +304,9 @@ public class BridgeReceiver : MonoBehaviour
     /// <summary>Host → Unity: objects placed in agents' rooms, {"items":[{"object":"telephone","agent":"secretary"}]}.</summary>
     public void SetDeployed(string json) => Household.SetPlacedJson(json);
 
+    /// <summary>Weather at home: { known, tempF, summary, icon, daytime, alert }.</summary>
+    public void SetWeather(string json) => Household.SetWeatherJson(json);
+
     /// <summary>Host → Unity: the member's rooms (kit save + occupants), app/api/rooms.</summary>
     public void SetRooms(string json) => Household.SetRoomsJson(json);
 

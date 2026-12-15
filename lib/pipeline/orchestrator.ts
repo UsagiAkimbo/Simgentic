@@ -16,6 +16,7 @@ import { Charter } from "./charters";
 import { judgeFor } from "./judge";
 import { Cost, costOf, addCost } from "./pricing";
 import { recordSpend } from "../usage";
+import { skillGuidance } from "../skills";
 import { DOORS, PendingAction, runTool, toolDefs, TOOL_LABELS } from "./tools";
 import { Stage, Status, Task, TaskEvent, monthKey, saveTask, updateAgent } from "./store";
 import { memoryFor } from "@/lib/growth/memory";
@@ -47,7 +48,8 @@ function jsonOf<T>(raw: string): Partial<T> {
 }
 
 function persona(c: Charter, owner: string, memory = "") {
-  return `${c.rolePrompt}\n\nYour methods:\n${c.methods.map((m) => `- ${m}`).join("\n")}\n\nYou are working for ${owner}.${memory ? `\n\n${memory}` : ""}`;
+  const skills = skillGuidance(c.skills ?? []);
+  return `${c.rolePrompt}\n\nYour methods:\n${c.methods.map((m) => `- ${m}`).join("\n")}${skills ? `\n\n${skills}` : ""}\n\nYou are working for ${owner}.${memory ? `\n\n${memory}` : ""}`;
 }
 
 function briefBlock(t: Task) {
@@ -272,7 +274,7 @@ ${oneWay.length ? `One-way actions (${oneWay.join(", ")}) are never carried out 
     // Queue one-way actions from this attempt only (a rework replaces the earlier queue).
     t.actions = t.actions.filter((a) => a.state !== "pending");
     const queued: PendingAction[] = [];
-    const tools = toolDefs(c.tools);
+    const tools = toolDefs(c.tools, c.skills);
     const [output, ms] = await this.timed("build", async () => {
       let final = "";
       for (let turn = 0; turn < BUILD_TURNS; turn++) {
@@ -287,7 +289,7 @@ ${oneWay.length ? `One-way actions (${oneWay.join(", ")}) are never carried out 
         for (const b of msg.content) {
           if (b.type !== "tool_use") continue;
           const out = await runTool(b.name, (b.input ?? {}) as Record<string, unknown>, { member: t.member, agentId: t.agentId, taskId: t.id, queue: (a) => queued.push(a) });
-          this.emit({ type: "stage", taskId: t.id, agentId: t.agentId, stage: "build", status: "running", note: b.name === "save_to_files" ? "Filing a document…" : "Queued an action for your approval…" });
+          this.emit({ type: "stage", taskId: t.id, agentId: t.agentId, stage: "build", status: "running", note: b.name === "save_to_files" ? "Filing a document…" : b.name === "send_message" || b.name === "dispatch_work_order" ? "Queued an action for your approval…" : "Looking something up…" });
           results.push({ type: "tool_result", tool_use_id: b.id, content: out });
         }
         messages.push({ role: "user", content: results });

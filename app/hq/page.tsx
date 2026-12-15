@@ -10,6 +10,7 @@ import LifePanel from "@/components/LifePanel";
 import UsagePanel from "@/components/UsagePanel";
 import BuyPanel from "@/components/BuyPanel";
 import PhonePanel from "@/components/PhonePanel";
+import CabinetPanel from "@/components/CabinetPanel";
 import MeetingRoomPanel from "@/components/MeetingRoomPanel";
 import WorkOrderPanel, { StageEvent, WorkTab } from "@/components/WorkOrderPanel";
 import { EDITION } from "@/lib/edition";
@@ -31,7 +32,8 @@ import { EDITION } from "@/lib/edition";
 //   life.settings                  → agent life & the household's daily growth budget
 //   usage.open                     → Usage & credits: this month's spend, budget, credits (lib/usage.ts)
 //   buy.open                       → Buy mode in the Rooms: place objects that give agents abilities
-//   object.open <object>:<agent>   → a placed object's panel (the telephone → the phone line)
+//   object.open <object>:<agent>   → a placed object's panel (the telephone → the phone line;
+//                                    a filing cabinet or easel → its drawers, CabinetPanel)
 // Placed objects go to Unity (SetDeployed) so they appear on the agents' desks.
 //   work.open | work.history | work.trust  <agent id>
 //                                  → work orders: the agent pipeline (components/WorkOrderPanel.tsx).
@@ -67,6 +69,7 @@ export default function HQPage() {
   const [hiring, setHiring] = useState<{ kinds: KindCard[]; first: boolean; message: string | null } | null>(null);
   const [hireBusy, setHireBusy] = useState(false);
   const [meeting, setMeeting] = useState<number | null>(null);
+  const [cabinet, setCabinet] = useState<{ object: "filing-cabinet" | "easel"; agent: string } | null>(null);
   const [life, setLife] = useState(false);
   const [usage, setUsage] = useState(false);
   const [buy, setBuy] = useState(false);
@@ -167,6 +170,26 @@ export default function HQPage() {
 
   // Funds bar: the household's API spend this month (lib/usage.ts) against its monthly budget,
   // plus estimated credits left when the owner has entered a balance.
+  // Weather at home (app/api/weather, National Weather Service): agents glance out the window or
+  // up at the sky now and then and show it. Refreshed every 15 minutes while the page is open.
+  const pushWeather = useCallback(() => {
+    fetch("/api/weather", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => {
+        const w = j?.now;
+        if (readyCount.current > 0) unity.current?.sendMessage("BridgeReceiver", "SetWeather", JSON.stringify(w
+          ? { known: true, tempF: w.tempF ?? -999, summary: w.summary ?? "", icon: w.icon ?? "", daytime: !!w.daytime, alert: (w.alerts ?? [])[0] ?? "" }
+          : { known: false, tempF: -999, summary: "", icon: "", daytime: true, alert: "" }));
+      })
+      .catch(() => {});
+  }, []);
+  useEffect(() => {
+    if (!member) return;
+    pushWeather(); // the first push (on Unity ready) can come before anyone is playing
+    const t = setInterval(pushWeather, 15 * 60 * 1000);
+    return () => clearInterval(t);
+  }, [member, pushWeather]);
+
   const pushFunds = useCallback(() => {
     if (!memberRef.current) return;
     fetch("/api/work?funds=1", { cache: "no-store" })
@@ -269,6 +292,7 @@ export default function HQPage() {
     pushRooms();
     pushNeeds();
     pushDeployed();
+    pushWeather();
     if (readyCount.current === 1 && WEB) {
       unity.current?.sendMessage("BridgeReceiver", "SetEdition", "web");
       if (memberRef.current) enterRooms();
@@ -283,7 +307,7 @@ export default function HQPage() {
         unity.current?.sendMessage("BridgeReceiver", "SetAutonomy", saved);
       }
     }
-  }, [pushManifest, pushMember, pushFunds, pushRooms, pushNeeds, pushDeployed, enterRooms]);
+  }, [pushManifest, pushMember, pushFunds, pushRooms, pushNeeds, pushDeployed, pushWeather, enterRooms]);
 
   const onUiEvent = useCallback(
     (e: UnityUiEvent) => {
@@ -334,6 +358,10 @@ export default function HQPage() {
           break;
         case "object.open":
           if (e.value?.startsWith("telephone:")) { setPanel(null); setWork(null); setBuy(false); setPhone(true); }
+          else if (e.value && /^(filing-cabinet|easel):[a-z-]+$/.test(e.value)) {
+            const [object, agent] = e.value.split(":");
+            setPanel(null); setWork(null); setBuy(false); setCabinet({ object: object as "filing-cabinet" | "easel", agent });
+          }
           break;
         case "agent.hire":
           openHire();
@@ -389,8 +417,12 @@ export default function HQPage() {
         <BuyPanel kinds={kinds} onClose={() => setBuy(false)} onChanged={pushDeployed}
           onOpenObject={(object) => { setBuy(false); if (object === "telephone") setPhone(true); }} />
       )}
+      {cabinet && (
+        <CabinetPanel object={cabinet.object} agent={cabinet.agent} title={kinds.find((k) => k.id === cabinet.agent)?.title ?? "Agent"}
+          onClose={() => setCabinet(null)} onSpend={pushFunds} />
+      )}
       {phone && <PhonePanel onClose={() => setPhone(false)} onOpenMessages={() => { setPhone(false); setPanel({ kind: "secretary", mode: "messages" }); }} />}
-      {life && <LifePanel autonomy={autonomy} lastActivity={lastActivity} onClose={() => setLife(false)} />}
+      {life && <LifePanel autonomy={autonomy} lastActivity={lastActivity} onClose={() => setLife(false)} onHomeChanged={pushWeather} />}
       {hiring && (
         <AgentPicker
           kinds={hiring.kinds}

@@ -10,10 +10,11 @@ type Status = { agentId: string; name: string; needs: { energy: number; memory: 
 
 const money = (n: number) => `$${n.toFixed(2)}`;
 
-export default function LifePanel({ autonomy, lastActivity, onClose }: {
+export default function LifePanel({ autonomy, lastActivity, onClose, onHomeChanged }: {
   autonomy: string;
   lastActivity: string | null;
   onClose: () => void;
+  onHomeChanged?: () => void;
 }) {
   const [budget, setBudget] = useState<Budget | null>(null);
   const [cap, setCap] = useState(1);
@@ -80,6 +81,8 @@ export default function LifePanel({ autonomy, lastActivity, onClose }: {
           </section>
         )}
 
+        <Home canEdit={budget?.canEdit ?? false} onChanged={onHomeChanged} />
+
         <section className="space-y-2">
           <div className="text-xs uppercase tracking-wide text-slate-400">Your agents</div>
           {agents.length === 0 && <p className="text-slate-400">No agents yet. Hire one from the map.</p>}
@@ -95,5 +98,42 @@ export default function LifePanel({ autonomy, lastActivity, onClose }: {
         </section>
       </div>
     </div>
+  );
+}
+
+// Home: where the household is, for the weather the agents see out the window (US places, from
+// the National Weather Service) and for "what's the weather" questions.
+function Home({ canEdit, onChanged }: { canEdit: boolean; onChanged?: () => void }) {
+  const [place, setPlace] = useState("");
+  const [now, setNow] = useState<{ tempF: number | null; summary: string; place: string } | null>(null);
+  const [home, setHome] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    fetch("/api/weather", { cache: "no-store" }).then((r) => r.json()).then((j) => { setHome(j.home?.place ?? null); setNow(j.now ?? null); }).catch(() => {});
+  }, []);
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true); setError(null);
+    const r = await fetch("/api/weather", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ place }) });
+    const j = await r.json().catch(() => ({}));
+    setBusy(false);
+    if (!r.ok) { setError(j.error ?? "Couldn't save."); return; }
+    setHome(j.home?.place ?? null); setNow(j.now ?? null); setPlace(""); onChanged?.();
+  }
+  return (
+    <section className="mb-4 rounded-lg bg-slate-800/50 p-3">
+      <div className="mb-1 font-semibold">Home</div>
+      <p className="mb-2 text-xs text-slate-400">Your agents glance out the window now and then and see the weather here. US cities, addresses and ZIP codes, from the National Weather Service.</p>
+      <p className="mb-2">{home ? <>Home is <b>{home}</b>{now && now.tempF !== null ? <>: {now.tempF}°F, {now.summary.toLowerCase()}</> : null}.</> : "No home set yet."}</p>
+      {canEdit ? (
+        <form onSubmit={save} className="flex gap-2">
+          <input value={place} onChange={(e) => setPlace(e.target.value)} placeholder="City and state, or ZIP" aria-label="Home location"
+            className="min-w-0 flex-1 rounded-md bg-slate-800 px-3 py-2 text-slate-100 ring-1 ring-white/10 focus:outline-none focus:ring-sky-400" />
+          <button type="submit" disabled={busy || !place.trim()} className="rounded-md bg-sky-500 px-3 py-1.5 font-semibold text-slate-950 disabled:opacity-40">{busy ? "Finding…" : "Set home"}</button>
+        </form>
+      ) : <p className="text-xs text-slate-500">Only the household owner can change it.</p>}
+      {error && <div className="mt-2 rounded-md bg-red-500/15 px-3 py-2 text-red-200">{error}</div>}
+    </section>
   );
 }

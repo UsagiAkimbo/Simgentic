@@ -24,30 +24,48 @@ export const WEB_GUIDANCE =
 export type Source = { url: string; title: string };
 
 /**
- * One assistant reply with web access: keeps going through pause_turn (long searches) and returns
- * the reply text, the pages it used, and the total cost.
+ * One assistant reply with web access (and any client tools, such as the agent's skills): runs the
+ * client tools Claude calls, keeps going through pause_turn (long searches), and returns the reply
+ * text, the pages it used, which client tools it used, and the total cost.
  */
 export async function replyWithWeb(
   anthropic: Anthropic,
   params: { model: string; max_tokens: number; system: string; messages: Anthropic.MessageParam[] },
-): Promise<{ text: string; sources: Source[]; cost: Cost }> {
+  client?: { tools: Anthropic.Tool[]; run: (name: string, input: Record<string, unknown>) => Promise<string> },
+): Promise<{ text: string; sources: Source[]; cost: Cost; used: string[] }> {
   const messages = [...params.messages];
   let cost = zeroCost();
-  const parts: string[] = [];
+  let parts: string[] = [];
+  const used: string[] = [];
   const seen = new Map<string, Source>();
-  for (let i = 0; i < 4; i++) {
-    const msg = await anthropic.messages.create({ ...params, messages, tools: WEB_TOOLS });
+  const tools = [...WEB_TOOLS, ...(client?.tools ?? [])];
+  for (let i = 0; i < 8; i++) {
+    const msg = await anthropic.messages.create({ ...params, messages, tools });
     cost = addCost(cost, costOf(params.model, msg.usage));
+    const turnText: string[] = [];
     for (const b of msg.content) {
       if (b.type === "text") {
-        parts.push(b.text);
+        turnText.push(b.text);
         for (const c of b.citations ?? []) {
           if ("url" in c && typeof c.url === "string" && !seen.has(c.url)) seen.set(c.url, { url: c.url, title: ("title" in c && c.title) || c.url });
         }
       }
     }
-    if (msg.stop_reason !== "pause_turn") break;
-    messages.push({ role: "assistant", content: msg.content }); // send it back unchanged to continue
+    if (msg.stop_reason === "pause_turn") { parts.push(...turnText); messages.push({ role: "assistant", content: msg.content }); continue; }
+    if (msg.stop_reason === "tool_use" && client) {
+      parts = []; // what it says before using a tool is thinking aloud; the answer comes after
+      messages.push({ role: "assistant", content: msg.content });
+      const results: Anthropic.ToolResultBlockParam[] = [];
+      for (const b of msg.content) {
+        if (b.type !== "tool_use") continue;
+        used.push(b.name);
+        results.push({ type: "tool_result", tool_use_id: b.id, content: await client.run(b.name, (b.input ?? {}) as Record<string, unknown>) });
+      }
+      messages.push({ role: "user", content: results });
+      continue;
+    }
+    parts.push(...turnText);
+    break;
   }
-  return { text: parts.join("").trim(), sources: [...seen.values()].slice(0, 8), cost };
+  return { text: parts.join("").trim(), sources: [...seen.values()].slice(0, 8), cost, used };
 }

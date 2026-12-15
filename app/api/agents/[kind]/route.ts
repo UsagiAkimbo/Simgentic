@@ -4,11 +4,11 @@ import crypto from "node:crypto";
 import { DEFAULT_MODEL } from "@/lib/models";
 import { MEMBER_COOKIE, memberFromCookie } from "@/lib/household";
 import { agentKind, charterFor, publicKind } from "@/lib/agentKinds";
-import { AgentState, CallLog, Contact, loadState, saveState } from "@/lib/agentStore";
-import { costOf } from "@/lib/pipeline/pricing";
+import { AgentState, CallLog, loadState, saveState } from "@/lib/agentStore";
 import { recordSpend, spendBlock } from "@/lib/usage";
 import { contactsBlock, secretaryTurn } from "@/lib/secretary";
 import { replyWithWeb, WEB_GUIDANCE } from "@/lib/webTools";
+import { runSkill, skillGuidance, skillsForKind, skillToolsFor } from "@/lib/skills";
 
 // Single-function agents (templates/agents.json) for the signed-in household member.
 //   GET                                   → { agent, contacts, calls, history }
@@ -42,7 +42,6 @@ function client(): Anthropic | null {
   return apiKey ? new Anthropic({ apiKey }) : null;
 }
 
-const text = (msg: Anthropic.Message) => msg.content.filter((b): b is Anthropic.TextBlock => b.type === "text").map((b) => b.text).join("").trim();
 
 
 export async function GET(req: NextRequest, ctx: Ctx) {
@@ -96,16 +95,21 @@ export async function POST(req: NextRequest, ctx: Ctx) {
   if (body.op === "talk") {
     const said = typeof body.text === "string" ? body.text.trim().slice(0, MAX_TEXT) : "";
     if (!said) return NextResponse.json({ error: "Say something first." }, { status: 400 });
-    let system = `${charterFor(kind, member.name)}\n\n${WEB_GUIDANCE}`;
+    const sets = skillsForKind(kind.id);
+    let system = `${charterFor(kind, member.name)}\n\n${WEB_GUIDANCE}\n${skillGuidance(sets)}`;
     if (kind.id === "secretary") system += "\n\nRight now you are talking with " + member.name + " in the office, not on a call. Answer in plain conversational text, not JSON.\n\n" + contactsBlock(st.contacts);
     st.history.push({ role: "user", content: said });
     try {
-      const r = await replyWithWeb(anthropic, { model: DEFAULT_MODEL, max_tokens: 1500, system, messages: st.history.slice(-30) });
+      const agentId = `kind:${kind.id}`;
+      const r = await replyWithWeb(anthropic, { model: DEFAULT_MODEL, max_tokens: 1500, system, messages: st.history.slice(-30) }, {
+        tools: skillToolsFor(sets).map((t) => t.def),
+        run: async (name, input) => (await runSkill(name, input, { member: member.id, agentId })) ?? `Unknown tool ${name}.`,
+      });
       await recordSpend(member.id, { agentId: `kind:${kind.id}`, agentName: kind.title, activity: "chat", cost: r.cost });
       const reply = r.text || "(no reply)";
       st.history.push({ role: "assistant", content: reply });
       await saveState(member.id, kind.id, st);
-      return NextResponse.json({ reply, sources: r.sources });
+      return NextResponse.json({ reply, sources: r.sources, used: r.used });
     } catch (e) {
       st.history.pop();
       return NextResponse.json({ error: e instanceof Error ? e.message : "The agent couldn't answer." }, { status: 502 });

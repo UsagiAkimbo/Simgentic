@@ -3,7 +3,10 @@
   "notes": "Method packs for the agent pipeline (lib/pipeline). Each agent's charter = its role prompt (agents.json for room agents, the Agency seat for tower coworkers, the job site for foremen) + one pack here. Checks are binary: the reviewer marks each one pass or fail, so never write a style wish ('sounds professional'). Tools carry a door: two-way work is reversible and may finish on its own at trust rung 2+; one-way actions always wait for the owner's approval. {owner} is the household member's name. Server-only: none of this ships to the browser except check and tool names.",
   "defaults": {
     "model": "claude-sonnet-5-5",
-    "judge": { "provider": "anthropic", "model": "claude-opus-5-5" },
+    "judge": {
+      "provider": "anthropic",
+      "model": "claude-opus-5-5"
+    },
     "trustRung": 2,
     "path": "auto",
     "maxRetries": 2
@@ -26,7 +29,11 @@
         "Every message drafted names who it is from and who it is to",
         "Makes no promise or commitment on {owner}'s behalf"
       ],
-      "tools": ["web_search", "save_to_files", "send_message"]
+      "tools": [
+        "web_search",
+        "save_to_files",
+        "send_message"
+      ]
     },
     "health-aide": {
       "specialty": "Personal / Home Healthcare",
@@ -40,7 +47,11 @@
         "Repeats every medicine name, dose, time and date exactly as the brief gives them",
         "Tells the reader to call 911 if the brief mentions emergency symptoms such as chest pain, trouble breathing or stroke signs"
       ],
-      "tools": ["web_search", "save_to_files", "send_message"]
+      "tools": [
+        "web_search",
+        "save_to_files",
+        "send_message"
+      ]
     },
     "hr-generalist": {
       "specialty": "Professional / Human Resources",
@@ -54,7 +65,11 @@
         "States the jurisdiction it assumed, or flags each rule that depends on jurisdiction",
         "Includes a ready-to-use draft when the brief asks for a document"
       ],
-      "tools": ["web_search", "save_to_files", "send_message"]
+      "tools": [
+        "web_search",
+        "save_to_files",
+        "send_message"
+      ]
     },
     "agency": {
       "specialty": "Professional / Agency",
@@ -67,7 +82,11 @@
         "Stays within the role's skills or names which other role should take the out-of-scope part",
         "Ends with concrete next steps, each with an owner"
       ],
-      "tools": ["web_search", "save_to_files", "send_message"]
+      "tools": [
+        "web_search",
+        "save_to_files",
+        "send_message"
+      ]
     },
     "foreman": {
       "specialty": "Industrial / Claude Code foreman",
@@ -85,7 +104,28 @@
         "Breaks the work into ordered steps, each small enough for one session",
         "Marks every destructive or public step (delete, push, deploy, send) as needing the owner's approval"
       ],
-      "tools": ["web_search", "save_to_files", "dispatch_work_order"]
+      "tools": [
+        "web_search",
+        "save_to_files",
+        "dispatch_work_order"
+      ]
+    },
+    "art-director": {
+      "specialty": "Creative / Art Direction",
+      "methods": [
+        "Pin down purpose, audience, subject, style and mood before making anything; state assumptions.",
+        "Write detailed visual descriptions: subject, setting, composition, lighting, palette, style.",
+        "Make one image at a time unless the brief asks for more; each costs money."
+      ],
+      "checks": [
+        "Depicts no real, identifiable person and no copyrighted character or brand logo the brief doesn't grant rights to",
+        "States the style, palette and framing chosen, so the next image can match",
+        "Makes no more images than the brief asks for"
+      ],
+      "tools": [
+        "web_search",
+        "save_to_files"
+      ]
     }
   }
 }

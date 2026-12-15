@@ -7,6 +7,7 @@
 
 import type Anthropic from "@anthropic-ai/sdk";
 import { safeId, store } from "../db";
+import { runSkill, SkillSet, skillToolsFor } from "../skills";
 
 export const TOOL_NAMES = ["web_search", "save_to_files", "send_message", "dispatch_work_order"] as const;
 export type ToolName = (typeof TOOL_NAMES)[number];
@@ -44,8 +45,8 @@ export const fileBox = (member: string, agentId: string) => `members/${safe(memb
 export type BoxFile = { name: string; content: string; savedAt: string };
 
 /** API tool definitions for the tools this charter may use. */
-export function toolDefs(names: ToolName[]): Anthropic.ToolUnion[] {
-  const defs: Anthropic.ToolUnion[] = [];
+export function toolDefs(names: ToolName[], skills: SkillSet[] = []): Anthropic.ToolUnion[] {
+  const defs: Anthropic.ToolUnion[] = skillToolsFor(skills).map((t) => t.def);
   for (const n of names) {
     switch (n) {
       case "web_search":
@@ -129,6 +130,6 @@ export async function runTool(name: string, input: Record<string, unknown>, ctx:
       return "Queued for the owner's approval. It will not be sent unless they approve it after review.";
     }
     default:
-      return `Unknown tool ${name}.`;
+      return (await runSkill(name, input, { member: ctx.member, agentId: ctx.agentId })) ?? `Unknown tool ${name}.`;
   }
 }

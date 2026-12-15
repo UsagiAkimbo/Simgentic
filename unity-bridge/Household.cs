@@ -16,6 +16,26 @@ public static class Household
     [System.Serializable] class PlacedMsg { public PlacedItem[] items; }
     static readonly System.Collections.Generic.HashSet<string> placed = new System.Collections.Generic.HashSet<string>();
     public static event System.Action PlacedChanged;
+
+    // Weather at home (the host's /api/weather, National Weather Service). Agents glance out the
+    // window or up at the sky now and then and show it (AgentRoomsDirector).
+    [System.Serializable]
+    public class WeatherNow { public bool known; public int tempF = -999; public string summary = ""; public string icon = ""; public bool daytime = true; public string alert = ""; }
+    public static WeatherNow Weather { get; private set; } = new WeatherNow();
+    public static void SetWeatherJson(string json)
+    {
+        try { Weather = JsonUtility.FromJson<WeatherNow>(json) ?? new WeatherNow(); }
+        catch (System.Exception e) { Debug.LogWarning($"[Household] Weather unreadable: {e.Message}"); }
+    }
+    /// <summary>What an agent says when it looks outside, e.g. "72°F · Sunny"; empty when unknown.</summary>
+    public static string WeatherLine()
+    {
+        var w = Weather;
+        if (w == null || !w.known) return "";
+        string t = w.tempF > -900 ? $"{w.tempF}°F" : "";
+        string line = string.IsNullOrEmpty(t) ? w.summary : string.IsNullOrEmpty(w.summary) ? t : $"{t} · {w.summary}";
+        return string.IsNullOrEmpty(w.alert) ? line : $"{line}\n{w.alert}";
+    }
     public static bool HasObject(string obj, string agent) => placed.Contains(obj + ":" + agent);
 
     public static void SetPlacedJson(string json)

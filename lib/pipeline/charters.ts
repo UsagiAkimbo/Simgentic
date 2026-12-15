@@ -7,6 +7,7 @@
 
 import { promises as fs } from "node:fs";
 import { agenciesEnabled } from "../edition";
+import { SkillSet, skillsForKind } from "../skills";
 import path from "node:path";
 import packs from "@/templates/charters.json";
 import { agentKind, charterFor } from "@/lib/agentKinds";
@@ -24,6 +25,8 @@ export type Charter = {
   methods: string[];
   checks: string[];
   tools: ToolName[];
+  /** Data skills on top of the tools (lib/skills.ts): weather for all, plus the kind's own. */
+  skills: SkillSet[];
   trustRung: number; // the rung a new agent starts on
   judge: { provider: string; model: string };
   path: Path;
@@ -65,6 +68,7 @@ function build(id: string, name: string, title: string, rolePrompt: string, pack
     methods: pack.methods.map(fill),
     checks: [...P.commonChecks, ...pack.checks].map(fill),
     tools: pack.tools.filter((t): t is ToolName => (TOOL_NAMES as readonly string[]).includes(t)),
+    skills: skillsForKind(packId),
     trustRung: P.defaults.trustRung,
     judge: P.defaults.judge,
     path: (pack.path ?? P.defaults.path) as Path,
