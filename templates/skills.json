@@ -17,7 +17,7 @@
       "id": "read-sources",
       "label": "Read and cite sources",
       "kind": "tool",
-      "backing": "web_fetch (planned)",
+      "backing": "web_fetch",
       "functions": [
         "research-science",
         "writing",

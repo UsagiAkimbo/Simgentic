@@ -20,7 +20,7 @@ export const DOORS: Record<ToolName, Door> = {
 };
 
 export const TOOL_LABELS: Record<ToolName, string> = {
-  web_search: "Search the web",
+  web_search: "Search and read the web",
   save_to_files: "Save to the file box",
   send_message: "Send a message",
   dispatch_work_order: "Hand a work order to Claude Code",
@@ -50,7 +50,9 @@ export function toolDefs(names: ToolName[]): Anthropic.ToolUnion[] {
     switch (n) {
       case "web_search":
         // Basic web search: newer versions run code execution, which linked billing can't bill.
+        // and reading the pages it finds (lib/webTools.ts explains the versions and the safety rule).
         defs.push({ type: "web_search_20250305", name: "web_search", max_uses: 4 });
+        defs.push({ type: "web_fetch_20250910", name: "web_fetch", max_uses: 4, max_content_tokens: 20000 } as unknown as Anthropic.ToolUnion);
         break;
       case "save_to_files":
         defs.push({

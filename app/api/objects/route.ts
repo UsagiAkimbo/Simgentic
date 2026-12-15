@@ -26,9 +26,9 @@ export async function POST(req: NextRequest) {
   try {
     if (body.op === "place") return NextResponse.json({ placed: await place(member.id, object, agent) });
     if (body.op === "remove") {
-      const placed = await remove(member.id, object, agent);
+      // The line first: if Twilio can't take the number back, keep the telephone so it can be retried.
       if (object === "telephone") await removeLine(member.id);
-      return NextResponse.json({ placed });
+      return NextResponse.json({ placed: await remove(member.id, object, agent) });
     }
     return NextResponse.json({ error: "Unknown operation." }, { status: 400 });
   } catch (e) {

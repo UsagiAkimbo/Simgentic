@@ -78,7 +78,7 @@ export default function BuyPanel({ kinds, onClose, onChanged, onOpenObject }: {
                       <>
                         <span className="text-xs text-emerald-300">Placed</span>
                         <button type="button" disabled={busy} onClick={() => onOpenObject(o.id, a)} className="rounded-md bg-sky-500 px-3 py-1.5 font-semibold text-slate-950">Set up</button>
-                        <button type="button" disabled={busy} onClick={() => { if (window.confirm(`Remove the ${o.label.toLowerCase()} from the ${title(a)}'s room? Its ${o.deploy.label.toLowerCase()} stops working and its settings are cleared.`)) act("remove", o.id, a); }}
+                        <button type="button" disabled={busy} onClick={() => { if (window.confirm(`Remove the ${o.label.toLowerCase()} from the ${title(a)}'s room? Its ${o.deploy.label.toLowerCase()} stops working and its settings are cleared${o.id === "telephone" ? "; her phone number is given back" : ""}.`)) act("remove", o.id, a); }}
                           className="rounded-md px-2 py-1.5 text-slate-400 hover:bg-white/10">Remove</button>
                       </>
                     ) : (

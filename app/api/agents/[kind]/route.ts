@@ -8,6 +8,7 @@ import { AgentState, CallLog, Contact, loadState, saveState } from "@/lib/agentS
 import { costOf } from "@/lib/pipeline/pricing";
 import { recordSpend, spendBlock } from "@/lib/usage";
 import { contactsBlock, secretaryTurn } from "@/lib/secretary";
+import { replyWithWeb, WEB_GUIDANCE } from "@/lib/webTools";
 
 // Single-function agents (templates/agents.json) for the signed-in household member.
 //   GET                                   → { agent, contacts, calls, history }
@@ -95,16 +96,16 @@ export async function POST(req: NextRequest, ctx: Ctx) {
   if (body.op === "talk") {
     const said = typeof body.text === "string" ? body.text.trim().slice(0, MAX_TEXT) : "";
     if (!said) return NextResponse.json({ error: "Say something first." }, { status: 400 });
-    let system = charterFor(kind, member.name);
+    let system = `${charterFor(kind, member.name)}\n\n${WEB_GUIDANCE}`;
     if (kind.id === "secretary") system += "\n\nRight now you are talking with " + member.name + " in the office, not on a call. Answer in plain conversational text, not JSON.\n\n" + contactsBlock(st.contacts);
     st.history.push({ role: "user", content: said });
     try {
-      const msg = await anthropic.messages.create({ model: DEFAULT_MODEL, max_tokens: 1500, system, messages: st.history.slice(-30) });
-      await recordSpend(member.id, { agentId: `kind:${kind.id}`, agentName: kind.title, activity: "chat", cost: costOf(DEFAULT_MODEL, msg.usage) });
-      const reply = text(msg) || "(no reply)";
+      const r = await replyWithWeb(anthropic, { model: DEFAULT_MODEL, max_tokens: 1500, system, messages: st.history.slice(-30) });
+      await recordSpend(member.id, { agentId: `kind:${kind.id}`, agentName: kind.title, activity: "chat", cost: r.cost });
+      const reply = r.text || "(no reply)";
       st.history.push({ role: "assistant", content: reply });
       await saveState(member.id, kind.id, st);
-      return NextResponse.json({ reply });
+      return NextResponse.json({ reply, sources: r.sources });
     } catch (e) {
       st.history.pop();
       return NextResponse.json({ error: e instanceof Error ? e.message : "The agent couldn't answer." }, { status: 502 });

@@ -10,7 +10,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 export type AgentMode = "call" | "talk" | "messages" | "contacts";
 
-type Turn = { role: "user" | "assistant"; content: string };
+type Turn = { role: "user" | "assistant"; content: string; sources?: { url: string; title: string }[] };
 type Contact = { name: string; phone?: string; relation?: string };
 type CallTurn = { from: "caller" | "secretary"; text: string };
 type CallLog = { id: string; startedAt: string; endedAt?: string; callerId?: string; callerName?: string; callbackNumber?: string; category?: string; action?: string; summary?: string; transcript: CallTurn[] };
@@ -88,7 +88,7 @@ export default function AgentPanel({ kind, mode: initialMode, onClose }: { kind:
     setInput("");
     setHistory((h) => [...h, { role: "user", content: text }]);
     const j = await post({ op: "talk", text });
-    if (j) setHistory((h) => [...h, { role: "assistant", content: j.reply }]);
+    if (j) setHistory((h) => [...h, { role: "assistant", content: j.reply, sources: j.sources }]);
     else setHistory((h) => h.slice(0, -1));
   }
 
@@ -160,7 +160,17 @@ export default function AgentPanel({ kind, mode: initialMode, onClose }: { kind:
             <div className="space-y-2">
               {history.length === 0 && <p className="text-slate-400">Say hello. {agent?.title} remembers your conversations.</p>}
               {history.map((t, i) => (
-                <p key={i} className={`whitespace-pre-wrap rounded-xl px-3 py-2 ${t.role === "user" ? "ml-8 bg-sky-500/20" : "mr-8 bg-slate-800"}`}>{t.content}</p>
+                <div key={i} className={t.role === "user" ? "ml-8" : "mr-8"}>
+                  <p className={`whitespace-pre-wrap rounded-xl px-3 py-2 ${t.role === "user" ? "bg-sky-500/20" : "bg-slate-800"}`}>{t.content}</p>
+                  {t.sources && t.sources.length > 0 && (
+                    <div className="mt-1 flex flex-wrap gap-1 px-1 text-xs">
+                      <span className="text-slate-500">From the web:</span>
+                      {t.sources.map((s) => (
+                        <a key={s.url} href={s.url} target="_blank" rel="noreferrer noopener" className="max-w-[14rem] truncate rounded bg-slate-800 px-1.5 py-0.5 text-sky-300 hover:underline" title={s.url}>{s.title}</a>
+                      ))}
+                    </div>
+                  )}
+                </div>
               ))}
             </div>
           )}

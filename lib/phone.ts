@@ -14,6 +14,7 @@
 import twilio from "twilio";
 import { safeId, store } from "./db";
 import { digits10 } from "./secretary";
+import { buyNumber, findNumber, maxNumbers, numbersConfigured, releaseNumber } from "./twilioNumbers";
 
 export type PhoneLine = {
   /** The Twilio number the cell forwards to, E.164 (+15551234567). */
@@ -24,6 +25,10 @@ export type PhoneLine = {
   /** Seconds to ring the cell before taking a message. */
   ringSeconds: number;
   updatedAt: string;
+  /** Rented by Simgentic (lib/twilioNumbers.ts), as opposed to the owner's own Twilio number. */
+  managed?: boolean;
+  /** Twilio's id for a rented number (PN...), to give it back. */
+  numberSid?: string;
 };
 
 export const VOICES = [
@@ -67,7 +72,42 @@ export async function saveLine(member: string, change: { number?: unknown; cell?
   index[digits10(number)] = member;
   await store.put("phone-numbers", index);
 
-  const line: PhoneLine = { number, cell, voice, ringSeconds, updatedAt: new Date().toISOString() };
+  const keepManaged = cur && digits10(cur.number) === digits10(number) && cur.managed;
+  const line: PhoneLine = {
+    number, cell, voice, ringSeconds, updatedAt: new Date().toISOString(),
+    ...(keepManaged ? { managed: true, numberSid: cur!.numberSid } : {}),
+  };
+  await store.put(lineKey(member), line);
+  return line;
+}
+
+/**
+ * Rent a local number for this member's Secretary (near their cell's area code when possible),
+ * point it at Simgentic, and save the line. Idempotent: a member who already has one keeps it.
+ */
+export async function provisionLine(member: string, opts: { cell: unknown; voice?: unknown; ringSeconds?: unknown; base: string }): Promise<PhoneLine> {
+  if (!numbersConfigured()) throw new Error("Phone numbers aren't switched on for this site yet.");
+  const cell = toE164(opts.cell);
+  if (!cell) throw new Error("Enter your cell number, where family calls should ring.");
+  const cur = await loadLine(member);
+  if (cur?.managed) return saveLine(member, { cell, voice: opts.voice, ringSeconds: opts.ringSeconds });
+  const index = (await store.get<Record<string, string>>("phone-numbers")) ?? {};
+  if (Object.keys(index).length >= maxNumbers()) throw new Error(`This household already has ${maxNumbers()} phone numbers, the most allowed for now.`);
+
+  const found = await findNumber(digits10(cell).slice(0, 3));
+  if (!found) throw new Error("Twilio has no local numbers available right now. Please try again later.");
+  const bought = await buyNumber(found.phoneNumber, {
+    voiceUrl: `${opts.base}/api/phone/voice`,
+    statusUrl: `${opts.base}/api/phone/status`,
+    label: `Simgentic ${member} Secretary`,
+  });
+  try {
+    await saveLine(member, { number: bought.phoneNumber, cell, voice: opts.voice, ringSeconds: opts.ringSeconds });
+  } catch (e) {
+    await releaseNumber(bought.sid).catch(() => {}); // don't keep paying for a number nobody can use
+    throw e;
+  }
+  const line = { ...(await loadLine(member))!, managed: true, numberSid: bought.sid };
   await store.put(lineKey(member), line);
   return line;
 }
@@ -76,6 +116,7 @@ export async function saveLine(member: string, change: { number?: unknown; cell?
 export async function removeLine(member: string) {
   const cur = await loadLine(member);
   if (!cur) return;
+  if (cur.managed && cur.numberSid) await releaseNumber(cur.numberSid); // stop paying for it
   const index = (await store.get<Record<string, string>>("phone-numbers")) ?? {};
   if (index[digits10(cur.number)] === member) { delete index[digits10(cur.number)]; await store.put("phone-numbers", index); }
   await store.del(lineKey(member));
