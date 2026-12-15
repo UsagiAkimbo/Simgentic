@@ -681,6 +681,14 @@ public class SimsHud : MonoBehaviour
     {
         var p = sim.Profile;
         var list = new List<(string, Action)>();
+        if (p.standby)
+        {
+            // Not hired: grey, doing nothing with AI. Hiring lights them up.
+            var kind = AgentRoomsDirector.Instance?.Kind(p.agentKind);
+            list.Add(($"Hire the {p.name.ToLowerInvariant()}", () => { HostBridge.Send("agent.hire.kind", p.agentKind); Notify($"Hiring the {p.name.ToLowerInvariant()}", "Setting up their room…", TabOn); }));
+            list.Add(("What do you do?", () => { sim.Play("Talking"); Notify(p.name, $"\"{kind?.tagline ?? p.subtitle}\"", p.moodColor); }));
+            return list;
+        }
         foreach (var a in p.actions)
         {
             switch (a)

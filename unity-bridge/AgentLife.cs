@@ -24,6 +24,9 @@ public static class AgentLife
 
     static readonly Dictionary<string, NeedsMsg> needs = new Dictionary<string, NeedsMsg>();
 
+    /// <summary>The needs the host last sent for this agent ("kind:secretary"), if any.</summary>
+    public static bool TryNeeds(string agentId, out NeedsMsg n) => needs.TryGetValue(agentId, out n);
+
     public static void SetNeedsJson(string json)
     {
         try
@@ -77,8 +80,11 @@ public static class AgentLife
         var hud = SimsHud.Instance;
         if (m.phase == "done" && hud != null && !string.IsNullOrEmpty(m.summary))
         {
-            hud.Notify(m.activity == "sleep" ? "Slept on it" : m.activity == "play" ? "Practice" : "Team huddle", m.summary, new Color(0.62f, 0.55f, 0.95f));
+            hud.Notify(m.activity == "sleep" ? "A good night's sleep" : m.activity == "study" ? "At the library" : m.activity == "play" ? "At the gym" : "Coffee with a teammate", m.summary, new Color(0.62f, 0.55f, 0.95f));
         }
+        // In the town, the routine already walked them there (AgentRoomsDirector.Routine); only
+        // the desktop city's activities move the agent to a station.
+        if (AgentRoomsDirector.Instance != null && m.phase == "done") return;
         StageRunner.ApplyActivity(m);
         // A huddle has two people: the partner joins in.
         if (m.activity == "huddle" && !string.IsNullOrEmpty(m.partner))

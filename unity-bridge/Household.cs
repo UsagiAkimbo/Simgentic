@@ -58,12 +58,14 @@ public static class Household
     // The kit's save ("AutoSave") and who lives in which room, for the member below. When the
     // host has sent them, the Rooms district loads and saves through here (and the host stores
     // them server-side); without a host, AgentRoomsDirector falls back to browser storage.
-    [System.Serializable] class RoomsMsg { public string member; public string save; public string occupants; }
+    [System.Serializable] class RoomsMsg { public string member; public string save; public string occupants; public string defaults; }
 
     public static bool HostRooms { get; private set; }
     public static string RoomsMember { get; private set; } = "";
     public static string RoomsSave { get; set; } = "";
     public static string RoomsOccupants { get; set; } = "";
+    /// <summary>Every agent kind's default room, hired or not: { rooms: [{ roomId, kind }] }.</summary>
+    public static string RoomsDefaults { get; set; } = "";
 
     public static void SetRoomsJson(string json)
     {
@@ -73,6 +75,7 @@ public static class Household
             RoomsMember = m.member ?? "";
             RoomsSave = m.save ?? "";
             RoomsOccupants = m.occupants ?? "";
+            RoomsDefaults = m.defaults ?? "";
             HostRooms = true;
         }
         catch (System.Exception e) { Debug.LogWarning($"[Household] Bad rooms message: {e.Message}"); }

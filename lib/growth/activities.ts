@@ -21,7 +21,7 @@ import { judgeFor } from "@/lib/pipeline/judge";
 import { Cost, costOf, addCost, zeroCost } from "@/lib/pipeline/pricing";
 import { chargeAgent, listTasks, loadAgents, Task } from "@/lib/pipeline/store";
 import { loadRooms } from "@/lib/rooms";
-import { Activity, AgentGrowth, Lesson, loadBudget, loadGrowth, needsOf, Needs, saveGrowth, spendToday, dayKey, memoryFor } from "./memory";
+import { Activity, AgentGrowth, Lesson, loadBudget, loadGrowth, needsOf, Needs, saveGrowth, spendToday, dayKey, memoryFor, VENUE_ACTIVITY } from "./memory";
 
 const PRACTICE_JUDGE = { provider: "anthropic", model: "claude-sonnet-5-5" };
 const BRIEF_MODEL = "claude-haiku-5-5";
@@ -78,13 +78,14 @@ export async function choose(member: string, owner: string): Promise<Choice | nu
     if (!s) continue;
     const mates = teammatesOf(id, all);
     const options: { activity: Activity; value: number; need: string }[] = [
-      { activity: "sleep", value: Math.min(s.needs.energy, s.needs.memory), need: s.needs.memory < s.needs.energy ? "Memory" : "Energy" },
+      { activity: "sleep", value: s.needs.energy, need: "Energy" },
+      { activity: "study", value: s.backlog > 0 ? s.needs.memory : 1, need: "Memory" },
       { activity: "play", value: s.needs.practice, need: "Practice" },
     ];
     if (s.needs.teamwork !== null && mates.length) options.push({ activity: "huddle", value: s.needs.teamwork, need: "Teamwork" });
     for (const o of options) {
       if (o.value >= THRESHOLD || (best && best.score <= o.value)) continue;
-      const choice: Choice = { agentId: id, name: s.name, activity: o.activity, free: o.activity === "sleep" && s.backlog === 0, need: o.need };
+      const choice: Choice = { agentId: id, name: s.name, activity: o.activity, free: o.activity === "sleep", need: o.need };
       if (o.activity === "huddle") {
         // The teammate they've agreed least recently with.
         const g = await loadGrowth(member, id);
@@ -105,6 +106,47 @@ export async function budgetLeft(): Promise<{ capUsd: number; spentUsd: number; 
   return { capUsd: b.capUsd, spentUsd: spent, leftUsd: Math.max(0, b.capUsd - spent) };
 }
 
+/**
+ * An agent arrived at a venue in the town (Unity's AgentRoutine). If the need that venue serves is
+ * actually low, this is the activity to run there; otherwise the visit is just a visit (free).
+ * partner: a teammate the agent met there (the Coffee Shop), if any.
+ */
+export async function visitChoice(member: string, owner: string, agentId: string, venue: string, partner?: string): Promise<{ choice: Choice | null; reason: string }> {
+  const activity = VENUE_ACTIVITY[venue];
+  if (activity === undefined) return { choice: null, reason: "Unknown place." };
+  if (activity === null) return { choice: null, reason: "Just enjoying the park." };
+  const all = await residents(member);
+  if (!all.includes(agentId)) return { choice: null, reason: "Not one of your agents." };
+  const s = await statusOf(member, owner, agentId, all);
+  if (!s) return { choice: null, reason: "Unknown agent." };
+  const choice: Choice = { agentId, name: s.name, activity, free: activity === "sleep", need: "" };
+  switch (activity) {
+    case "sleep":
+      if (s.needs.energy >= 0.75) return { choice: null, reason: "Not tired yet." };
+      choice.need = "Energy"; break;
+    case "study":
+      if (s.backlog === 0) return { choice: null, reason: "Nothing new to read up on." };
+      choice.need = "Memory"; break;
+    case "play":
+      if (s.needs.practice >= 0.6) return { choice: null, reason: "Practised recently." };
+      choice.need = "Practice"; break;
+    case "huddle": {
+      const mates = teammatesOf(agentId, all);
+      if (!mates.length || s.needs.teamwork === null) return { choice: null, reason: "Just a coffee." };
+      if (s.needs.teamwork >= 0.6) return { choice: null, reason: "Just a coffee." };
+      const g = await loadGrowth(member, agentId);
+      const p = partner && mates.includes(partner) ? partner
+        : [...mates].sort((a, b) => (g.teammates[a]?.updatedAt ?? "").localeCompare(g.teammates[b]?.updatedAt ?? ""))[0];
+      const pc = await charterOf(p, owner);
+      if (!pc) return { choice: null, reason: "Just a coffee." };
+      choice.partner = p; choice.partnerName = pc.name; choice.need = "Teamwork";
+      break;
+    }
+  }
+  if (!choice.free && (await budgetLeft()).leftUsd < RESERVE) return { choice: null, reason: "Today's growth budget is spent." };
+  return { choice, reason: "" };
+}
+
 /** Run one activity. Returns null if it can't run (budget, agent gone). */
 export async function runActivity(member: string, owner: string, choice: Choice, client: Anthropic): Promise<Outcome | null> {
   const c = await charterOf(choice.agentId, owner);
@@ -116,7 +158,8 @@ export async function runActivity(member: string, owner: string, choice: Choice,
   let summary = "";
   const newLessons: Lesson[] = [];
 
-  if (choice.activity === "sleep") summary = await sleep(member, c, g, run, newLessons);
+  if (choice.activity === "sleep") summary = sleep(g);
+  else if (choice.activity === "study") summary = await study(member, c, g, run, newLessons);
   else if (choice.activity === "play") summary = await play(member, c, g, run, newLessons);
   else summary = await huddle(member, owner, c, g, choice.partner!, run);
 
@@ -145,13 +188,20 @@ function lesson(text: string, source: Activity, check?: string): Lesson {
   return { id: crypto.randomUUID().slice(0, 8), text: text.slice(0, 400), source, check, state: "pending", createdAt: new Date().toISOString() };
 }
 
-// ---- Sleep ------------------------------------------------------------------------------------
+// ---- Sleep (the Apartment): free --------------------------------------------------------------
 
-async function sleep(member: string, c: Charter, g: AgentGrowth, run: Run, out: Lesson[]): Promise<string> {
+function sleep(g: AgentGrowth): string {
+  g.lastSleep = new Date().toISOString();
+  return "Had a good night's sleep.";
+}
+
+// ---- Study (the Library): sort recent work into notes and lessons ---------------------------------
+
+async function study(member: string, c: Charter, g: AgentGrowth, run: Run, out: Lesson[]): Promise<string> {
   const tasks = await backlogOf(member, g);
   const now = new Date().toISOString();
-  g.lastSleep = now;
-  if (!tasks.length) { g.sleptThrough = now; return "Rested. Nothing new to sort through."; }
+  g.lastStudy = now;
+  if (!tasks.length) { g.sleptThrough = now; return "Read up. Nothing new to sort through."; }
 
   // Review results feed the skill record either way.
   for (const t of tasks) {
@@ -172,16 +222,16 @@ async function sleep(member: string, c: Charter, g: AgentGrowth, run: Run, out: 
       last?.output ? `Final result (excerpt): ${last.output.slice(0, 1200)}` : "",
     ].filter(Boolean).join("\n");
   }).join("\n\n");
-  const system = `You are the ${c.title} (${c.specialty}). [[stage:sleep]] It's the end of your shift: consolidate your memory.
+  const system = `You are the ${c.title} (${c.specialty}). [[stage:study]] You're at the library going over your recent work: consolidate your memory.
 Your current notes:\n${g.notes.map((n) => `- ${n}`).join("\n") || "(none)"}
 1. Rewrite your notes: durable facts about the owner, their projects and how they like things done. Keep what still holds, merge duplicates, drop what's stale. At most 15 short notes. Only facts the work orders show; never invent.
 2. Draw at most 2 lessons: rules of thumb that would have avoided a failed check, a correction or a rejection. Each must be general (useful beyond one task) and must never loosen a check or skip approval.
 Answer with ONLY JSON: {"notes": ["..."], "lessons": [{"text": "...", "check": "<the check it serves, or empty>"}], "summary": "<one sentence about what you took in>"}`;
   const r = jsonOf<{ notes: string[]; lessons: { text: string; check?: string }[]; summary: string }>(await run.ask(c.model, system, digest, 1500));
   if (Array.isArray(r.notes)) g.notes = r.notes.map((n) => String(n).slice(0, 300)).filter(Boolean).slice(0, 15);
-  for (const l of (r.lessons ?? []).slice(0, 2)) if (l?.text) out.push(lesson(String(l.text), "sleep", l.check ? String(l.check) : undefined));
+  for (const l of (r.lessons ?? []).slice(0, 2)) if (l?.text) out.push(lesson(String(l.text), "study", l.check ? String(l.check) : undefined));
   g.sleptThrough = tasks.reduce((m, t) => (t.updatedAt > m ? t.updatedAt : m), g.sleptThrough);
-  return String(r.summary ?? `Slept on ${tasks.length} work order${tasks.length > 1 ? "s" : ""}.`).slice(0, 300);
+  return String(r.summary ?? `Went over ${tasks.length} work order${tasks.length > 1 ? "s" : ""}.`).slice(0, 300);
 }
 
 // ---- Play (practice) --------------------------------------------------------------------------

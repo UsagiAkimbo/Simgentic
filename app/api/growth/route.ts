@@ -4,7 +4,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { MEMBER_COOKIE, memberFromCookie } from "@/lib/household";
 import { charterOf } from "@/lib/pipeline/charters";
 import { loadAgents } from "@/lib/pipeline/store";
-import { budgetLeft, choose, Choice, residents, runActivity, statusOf, teammatesOf } from "@/lib/growth/activities";
+import { budgetLeft, choose, Choice, residents, runActivity, statusOf, teammatesOf, visitChoice } from "@/lib/growth/activities";
 import { loadBudget, loadGrowth, saveBudget, saveGrowth } from "@/lib/growth/memory";
 
 // Agent life (lib/growth) for the signed-in household member.
@@ -13,6 +13,9 @@ import { loadBudget, loadGrowth, saveBudget, saveGrowth } from "@/lib/growth/mem
 //   GET  ?status=1            → every resident agent's needs (for the Sims' need bars)
 //   POST { op: "next" }       → the activity the neediest agent should do next (spends nothing)
 //   POST { op: "run", agentId, activity, partner? }  → runs it (within the daily cap)
+//   POST { op: "visit", agentId, venue, partner? }   → an agent reached a place in the town
+//        (apartment, library, gym, coffee, park): runs that place's activity if its need is low
+//        → { outcome | null, reason, needs }
 //   POST { op: "budget", capUsd }                    → set the cap (the household owner only)
 //   POST { op: "lesson", agent, id, action: "approve" | "reject" | "delete" }
 //   POST { op: "note", agent, index }                → forget one note
@@ -78,7 +81,7 @@ export async function POST(req: NextRequest) {
       const all = await residents(member.id);
       const agentId = String(body.agentId ?? "");
       const activity = body.activity;
-      if (!all.includes(agentId) || !["sleep", "play", "huddle"].includes(activity)) return NextResponse.json({ error: "Not one of your agents." }, { status: 400 });
+      if (!all.includes(agentId) || !["sleep", "study", "play", "huddle"].includes(activity)) return NextResponse.json({ error: "Not one of your agents." }, { status: 400 });
       let partner: string | undefined;
       if (activity === "huddle") {
         partner = String(body.partner ?? "");
@@ -87,11 +90,30 @@ export async function POST(req: NextRequest) {
       const c = await charterOf(agentId, member.name);
       if (!c) return NextResponse.json({ error: "Unknown agent." }, { status: 404 });
       const s = await statusOf(member.id, member.name, agentId, all);
-      const choice: Choice = { agentId, name: c.name, activity, partner, free: activity === "sleep" && (s?.backlog ?? 0) === 0, need: "" };
+      const choice: Choice = { agentId, name: c.name, activity, partner, free: activity === "sleep" || (activity === "study" && (s?.backlog ?? 0) === 0), need: "" };
       try {
         const outcome = await runActivity(member.id, member.name, choice, new Anthropic({ apiKey }));
         if (!outcome) return NextResponse.json({ outcome: null, reason: "Today's growth budget is spent." });
         const after = await statusOf(member.id, member.name, agentId, all);
+        return NextResponse.json({ outcome, needs: after?.needs, budget: await budgetLeft() });
+      } catch (e) {
+        return NextResponse.json({ error: e instanceof Error ? e.message : "The activity failed." }, { status: 502 });
+      }
+    }
+    case "visit": {
+      const agentId = String(body.agentId ?? "");
+      const { choice, reason } = await visitChoice(member.id, member.name, agentId, String(body.venue ?? ""), body.partner ? String(body.partner) : undefined);
+      if (!choice) return NextResponse.json({ outcome: null, reason });
+      if (!choice.free) {
+        const blocked = await spendBlock();
+        if (blocked) return NextResponse.json({ outcome: null, reason: blocked });
+      }
+      const apiKey = process.env.ANTHROPIC_API_KEY;
+      if (!apiKey && !choice.free) return NextResponse.json({ outcome: null, reason: "ANTHROPIC_API_KEY is not set on the server." });
+      try {
+        const outcome = await runActivity(member.id, member.name, choice, new Anthropic({ apiKey: apiKey ?? "unused" }));
+        if (!outcome) return NextResponse.json({ outcome: null, reason: "Today's growth budget is spent." });
+        const after = await statusOf(member.id, member.name, agentId);
         return NextResponse.json({ outcome, needs: after?.needs, budget: await budgetLeft() });
       } catch (e) {
         return NextResponse.json({ error: e instanceof Error ? e.message : "The activity failed." }, { status: 502 });

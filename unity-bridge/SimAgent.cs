@@ -115,11 +115,12 @@ public class SimAgent : MonoBehaviour
 
     public void SetPace(float multiplier) => paceMultiplier = Mathf.Clamp(multiplier, 0.5f, 2f);
 
-    /// <summary>Walk through the points (world space, y ignored), then call onArrive.</summary>
-    public void WalkPath(IList<Vector3> points, System.Action arrived = null)
+    /// <summary>Walk through the points (world space), then call onArrive. With followHeights the
+    /// Sim also follows the points' heights (out of the office onto the grass); otherwise y is kept.</summary>
+    public void WalkPath(IList<Vector3> points, System.Action arrived = null, bool followHeights = false)
     {
         path.Clear();
-        foreach (var p in points) path.Add(new Vector3(p.x, transform.position.y, p.z));
+        foreach (var p in points) path.Add(followHeights ? p : new Vector3(p.x, transform.position.y, p.z));
         onArrive = arrived;
         if (path.Count > 0) Play("Walk", 0.2f);
     }
@@ -151,7 +152,7 @@ public class SimAgent : MonoBehaviour
             float step = walkSpeed * paceMultiplier * dt;
             if (to.magnitude <= step)
             {
-                transform.position = new Vector3(target.x, pos.y, target.z);
+                transform.position = target;
                 path.RemoveAt(0);
                 if (path.Count == 0)
                 {
@@ -162,7 +163,9 @@ public class SimAgent : MonoBehaviour
             }
             else
             {
-                transform.position = pos + to.normalized * step;
+                var next = pos + to.normalized * step;
+                next.y = Mathf.Lerp(pos.y, target.y, step / Mathf.Max(step, to.magnitude));
+                transform.position = next;
                 var look = Quaternion.LookRotation(to);
                 transform.rotation = Quaternion.Slerp(transform.rotation, look, 1f - Mathf.Exp(-10f * dt));
             }

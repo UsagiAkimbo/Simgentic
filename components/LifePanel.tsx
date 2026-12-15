@@ -51,10 +51,10 @@ export default function LifePanel({ autonomy, lastActivity, onClose, onHomeChang
           <button type="button" onClick={onClose} aria-label="Close" className="rounded-md px-2 py-1 text-slate-400 hover:bg-white/10 hover:text-white">×</button>
         </div>
         <p className="mb-3 text-slate-300">
-          Between work orders, your agents keep themselves sharp. <b>Sleep</b> sorts what they learned from recent work into notes and lessons. <b>Practice</b> drills the check they fail most. <b>Huddles</b> teach teammates what each needs from the other. Nothing retrains the AI model: they rewrite their own memory, a reviewer screens every lesson, and you can delete any of it from an agent&apos;s Memory tab.
+          Between work orders, your hired agents keep themselves sharp around town. At the <b>Library</b> they study: they sort what they learned from recent work into notes and lessons. At the <b>Gym</b> they practise: a drill on the check they fail most. At the <b>Coffee Shop</b> they huddle with a teammate about what each needs from the other. Nights at the <b>Apartment</b> restore their energy, and the <b>Park</b> is just for a break. Agents you haven&apos;t hired stay grey: they wander the town too, but never use the AI. Nothing retrains the AI model: they rewrite their own memory, a reviewer screens every lesson, and you can delete any of it from an agent&apos;s Memory tab.
         </p>
         <div className={`mb-4 rounded-lg p-3 ${running ? "bg-emerald-500/10 text-emerald-100" : "bg-slate-800 text-slate-300"}`}>
-          {running ? "Agent life is on: it runs while Simgentic is open and the clock is on Play or Fast." : "Agent life is paused. Press Play or Fast on the clock to let agents rest, practise and huddle while Simgentic is open."}
+          {running ? "Agent life is on: it runs while Simgentic is open and the clock is on Play or Fast." : "Agent life is paused. Press Play or Fast on the clock to let agents go about their day while Simgentic is open."}
           {lastActivity && <div className="mt-1 text-xs opacity-80">Latest: {lastActivity}</div>}
         </div>
 
@@ -69,7 +69,7 @@ export default function LifePanel({ autonomy, lastActivity, onClose, onHomeChang
               onChange={(e) => setCap(Number(e.target.value))} className="w-full accent-sky-400" />
             <div className="flex justify-between text-xs text-slate-500"><span>{money(budget.min)}</span><span>{money(budget.max)}</span></div>
             <p className="text-xs text-slate-300">
-              The most your whole household&apos;s agents may spend on the Claude API each day (midnight to midnight, UTC) to sleep, practise and huddle. Once it&apos;s used up they stop until tomorrow. Talks, calls and work orders you start yourself don&apos;t count against it, but everything counts toward the monthly budget under Usage &amp; credits. A practice drill costs about 3 to 6 cents, sleeping on recent work about 1 to 3 cents, a huddle about 1 cent, and a rest with nothing new to sort through costs nothing.
+              The most your whole household&apos;s agents may spend on the Claude API each day (midnight to midnight, UTC) to study, practise and huddle. Once it&apos;s used up they stop until tomorrow. Talks, calls and work orders you start yourself don&apos;t count against it, but everything counts toward the monthly budget under Usage &amp; credits. A practice drill costs about 3 to 6 cents, studying recent work about 1 to 3 cents and a huddle about 1 cent. Sleep, park breaks and visits with nothing to do cost nothing.
               {" "}At {money(cap)} that&apos;s roughly {Math.max(1, Math.floor(cap / 0.04))} activities a day.
             </p>
             <div className="flex items-center gap-2 text-xs text-slate-400">
@@ -88,7 +88,7 @@ export default function LifePanel({ autonomy, lastActivity, onClose, onHomeChang
           {agents.length === 0 && <p className="text-slate-400">No agents yet. Hire one from the map.</p>}
           {agents.map((a) => (
             <div key={a.agentId} className="rounded-lg bg-slate-800/50 p-3">
-              <div className="mb-1 flex items-center"><b className="flex-1">{a.name}</b>{a.backlog > 0 && <span className="text-xs text-slate-400">{a.backlog} work order{a.backlog > 1 ? "s" : ""} to sleep on</span>}</div>
+              <div className="mb-1 flex items-center"><b className="flex-1">{a.name}</b>{a.backlog > 0 && <span className="text-xs text-slate-400">{a.backlog} work order{a.backlog > 1 ? "s" : ""} to study</span>}</div>
               <Bar label="Energy" v={a.needs.energy} />
               <Bar label="Memory" v={a.needs.memory} />
               <Bar label="Practice" v={a.needs.practice} />

@@ -28,6 +28,10 @@ import { EDITION } from "@/lib/edition";
 //                                  → the agent panel (components/AgentPanel.tsx)
 //   rooms.save | rooms.occupants   the Rooms district changed: stored per member (app/api/rooms)
 //   agent.hire                     → the agent picker: hiring adds a furnished default room
+//   agent.hire.kind <agent kind>   → hire that agent directly (tapping a grey, unhired agent)
+//   life.visit {agentId, venue, partner}
+//                                  → a hired agent reached a place in the town (Unity's
+//                                    AgentRoutine): run that place's skill activity if needed
 //   agency.meeting <floor>         → the Agency meeting room: a goal for the whole team
 //   life.settings                  → agent life & the household's daily growth budget
 //   usage.open                     → Usage & credits: this month's spend, budget, credits (lib/usage.ts)
@@ -101,8 +105,8 @@ export default function HQPage() {
 
   // Rooms: send the member's kit save and occupants before any Rooms scene loads. A member with
   // no agents yet is asked to choose one (once per browser, until they hire).
-  const sendRooms = useCallback((j: { member: string; save: string; occupants: string }) => {
-    unity.current?.sendMessage("BridgeReceiver", "SetRooms", JSON.stringify({ member: j.member, save: j.save, occupants: j.occupants }));
+  const sendRooms = useCallback((j: { member: string; save: string; occupants: string; defaults?: string }) => {
+    unity.current?.sendMessage("BridgeReceiver", "SetRooms", JSON.stringify({ member: j.member, save: j.save, occupants: j.occupants, defaults: j.defaults ?? "" }));
   }, []);
   const pushDeployed = useCallback(() => {
     if (!memberRef.current || readyCount.current === 0) return;
@@ -210,10 +214,34 @@ export default function HQPage() {
     }));
   }, []);
 
-  // Agent life: while the city is open, visible and the clock isn't paused, now and then the
-  // neediest agent sleeps, practises or huddles (lib/growth), within the daily budget.
+  // Agent life on the website: Unity's town drives it. When a hired agent reaches the Apartment,
+  // Library, Gym or Coffee Shop (life.visit), that place's activity runs if the agent needs it.
+  const visit = useCallback(async (raw: string) => {
+    if (autonomy !== "play" && autonomy !== "fast") return;
+    if (document.visibilityState !== "visible" || lifeBusy.current) return;
+    let v: { agentId?: string; venue?: string; partner?: string };
+    try { v = JSON.parse(raw); } catch { return; }
+    if (!v.agentId || !v.venue) return;
+    lifeBusy.current = true;
+    try {
+      const res = await fetch("/api/growth", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "visit", agentId: v.agentId, venue: v.venue, partner: v.partner || undefined }) });
+      const j = await res.json().catch(() => ({}));
+      const o = j?.outcome;
+      if (!o) return;
+      unity.current?.sendMessage("BridgeReceiver", "SetAgentActivity", JSON.stringify({ agentId: o.agentId, activity: o.activity, partner: o.partner ?? "", phase: "done", summary: `${o.name}: ${o.summary}` }));
+      const learned = (o.lessons ?? []).filter((l: { state: string }) => l.state !== "rejected").length;
+      setLastActivity(`${o.name}: ${o.summary}${learned ? ` (${learned} new lesson${learned > 1 ? "s" : ""})` : ""}`);
+      pushNeeds();
+      if (o.usd > 0) pushFunds();
+    } catch { /* the next visit tries again */ } finally {
+      lifeBusy.current = false;
+    }
+  }, [autonomy, pushNeeds, pushFunds]);
+
+  // Agent life in the desktop city: while it's open, visible and the clock isn't paused, now and
+  // then the neediest agent rests, studies, practises or huddles (lib/growth), within the daily budget.
   useEffect(() => {
-    if (!member || (autonomy !== "play" && autonomy !== "fast")) return;
+    if (WEB || !member || (autonomy !== "play" && autonomy !== "fast")) return;
     const every = autonomy === "fast" ? 45_000 : 90_000;
     const tick = async () => {
       if (lifeBusy.current || document.visibilityState !== "visible" || readyCount.current < 2) return;
@@ -366,6 +394,12 @@ export default function HQPage() {
         case "agent.hire":
           openHire();
           break;
+        case "agent.hire.kind":
+          if (e.value) hire(e.value);
+          break;
+        case "life.visit":
+          if (e.value) visit(e.value);
+          break;
         case "work.open":
         case "work.history":
         case "work.trust":
@@ -376,7 +410,7 @@ export default function HQPage() {
           break;
       }
     },
-    [loadCity, router, openHire],
+    [loadCity, router, openHire, hire, visit],
   );
 
   return (

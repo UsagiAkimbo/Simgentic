@@ -3,7 +3,7 @@
 //
 // Nothing here trains a model. Agents "learn" by rewriting their own notes and lessons, which
 // are fed back into every work order they run (lib/pipeline/orchestrator.ts):
-//   notes      durable facts about the owner, the project and how they like things done (Sleep)
+//   notes      durable facts about the owner, the project and how they like things done (Study)
 //   lessons    rules of thumb drawn from review failures, corrections and practice; each one is
 //              screened by the reviewer, and follows the trust ladder: a rung-1 agent's lessons
 //              wait for the owner, a rung-2+ agent's lessons apply once the reviewer passes them
@@ -16,7 +16,13 @@
 import { safeId, store } from "../db";
 
 
-export type Activity = "sleep" | "play" | "huddle";
+// The activities and where they happen in the world (Unity's town, AgentRoutine):
+//   sleep  (Apartment)    restores Energy; free, no model call
+//   study  (Library)      sorts recent work orders into notes and lessons: restores Memory
+//   play   (Gym)          a practice drill on the weakest check: restores Practice
+//   huddle (Coffee Shop)  agrees a working arrangement with a teammate: restores Teamwork
+export type Activity = "sleep" | "study" | "play" | "huddle";
+export const VENUE_ACTIVITY: Record<string, Activity | null> = { apartment: "sleep", library: "study", gym: "play", coffee: "huddle", park: null };
 export type Lesson = {
   id: string;
   text: string;
@@ -35,9 +41,10 @@ export type AgentGrowth = {
   teammates: Record<string, Teammate>;
   skills: Record<string, { tries: number; passes: number }>;
   lastSleep: string;
+  lastStudy?: string;
   lastPlay: string;
   lastHuddle: string;
-  /** Work orders up to this time have been consolidated by Sleep. */
+  /** Work orders up to this time have been consolidated by Study (Sleep did this before). */
   sleptThrough: string;
   log: { at: string; activity: Activity; summary: string; usd: number }[];
 };
@@ -82,9 +89,11 @@ const clamp = (x: number) => Math.max(0, Math.min(1, x));
  * drill (faster if a check keeps failing); Teamwork with time since the last huddle.
  */
 export function needsOf(g: AgentGrowth, backlog: number, hasTeammates: boolean): Needs {
+  // backlog = finished work orders not yet studied (consolidated into notes and lessons).
   const weakest = Object.values(g.skills).reduce((m, s) => Math.min(m, s.tries ? s.passes / s.tries : 1), 1);
   return {
-    energy: clamp(1 - 0.12 * backlog - hoursSince(g.lastSleep) / 48),
+    // A night's sleep restores it; a long day (and a pile of unsorted work) wears it down.
+    energy: clamp(1 - 0.05 * backlog - hoursSince(g.lastSleep) / 20),
     memory: clamp(1 - backlog / 5),
     practice: clamp(1 - (hoursSince(g.lastPlay) === Infinity ? 1 : hoursSince(g.lastPlay) / 24) - (weakest < 0.8 ? 0.25 : 0)),
     teamwork: hasTeammates ? clamp(1 - (hoursSince(g.lastHuddle) === Infinity ? 1 : hoursSince(g.lastHuddle) / 36)) : null,

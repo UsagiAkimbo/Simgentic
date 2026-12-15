@@ -34,6 +34,7 @@ public class SimProfile
 
     // Room agents (single-function agents in the Rooms district)
     public string agentKind;
+    public bool standby;          // a room agent nobody has hired: grey, uses no AI, tap to hire
     public string roomId;
     public string[] actions = new string[0];
 

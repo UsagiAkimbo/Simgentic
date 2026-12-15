@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { MEMBER_COOKIE, memberFromCookie } from "@/lib/household";
 import { allKinds, publicKind } from "@/lib/agentKinds";
-import { hasTemplate, hire, loadRooms, occupantsJson, storeOccupants, storeSave } from "@/lib/rooms";
+import { ensureDefaults, hasTemplate, hire, occupantsJson, storeOccupants, storeSave } from "@/lib/rooms";
 
 // The signed-in member's Rooms district (lib/rooms.ts).
-//   GET                                  → { member, save, occupants (Unity JSON), kinds: [...public kind, hired, hasRoom] }
+//   GET                                  → { member, save, occupants (Unity JSON), defaults (Unity JSON: every
+//                                           kind's default room, hired or not), kinds: [...public kind, hired, hasRoom] }
 //   POST { op: "save", save }            ← Unity's kit save after every build
 //   POST { op: "occupants", occupants }  ← Unity's { rooms: [{ roomId, kind }] }
 //   POST { op: "hire", kind }            → adds the kind's default room and moves the agent in
@@ -17,10 +18,10 @@ async function who(req: NextRequest) {
 }
 
 async function payload(memberId: string) {
-  const r = await loadRooms(memberId);
+  const { rooms: r, defaults } = await ensureDefaults(memberId, allKinds().map((k) => k.id));
   const hired = new Set(r.occupants.map((o) => o.kind));
   const kinds = await Promise.all(allKinds().map(async (k) => ({ ...publicKind(k), hired: hired.has(k.id), hasRoom: await hasTemplate(k.id) })));
-  return { member: memberId, save: r.save, occupants: occupantsJson(r.occupants), kinds };
+  return { member: memberId, save: r.save, occupants: occupantsJson(r.occupants), defaults: occupantsJson(defaults), kinds };
 }
 
 export async function GET(req: NextRequest) {

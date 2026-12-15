@@ -20,7 +20,7 @@ using UnityEngine.InputSystem;
 /// The web host can take this over later through SaveHelper's overrides.
 /// </summary>
 [DefaultExecutionOrder(-1000)] // set the kit's save hooks before its SaveLoader wakes up
-public class AgentRoomsDirector : MonoBehaviour, StageRunner.IStationProvider
+public partial class AgentRoomsDirector : MonoBehaviour, StageRunner.IStationProvider
 {
     [SerializeField] GameObject simPrefab;
     [SerializeField] RuntimeAnimatorController simController;
@@ -50,14 +50,27 @@ public class AgentRoomsDirector : MonoBehaviour, StageRunner.IStationProvider
         public float glanceTimer;
         public float bubbleTimer;
         public TextMeshPro bubble;
+        public bool active = true;        // hired; false = standing by, grey, no AI
+        public Light glow;                // hired agents light up
+        // The day (AgentRoomsDirector.Routine)
+        public Where where = Where.Room;
+        public TownVenue venue;           // where they are, or are heading
+        public int seat = -1;
+        public float routineTimer;
+        public int bedtime, wakeup;       // minutes past midnight, a little different for everyone
+        public bool hidden;
     }
+
+    enum Where { Room, Out, Venue }
 
     [Serializable] class Assignment { public string roomId; public string kind; }
     [Serializable] class AssignmentList { public List<Assignment> rooms = new List<Assignment>(); }
 
     readonly Dictionary<Guid, Occupant> occupants = new Dictionary<Guid, Occupant>();
     readonly Dictionary<Guid, string> assignments = new Dictionary<Guid, string>();
+    readonly Dictionary<Guid, string> defaults = new Dictionary<Guid, string>(); // every kind's own room
     readonly HashSet<Guid> announced = new HashSet<Guid>();
+    static readonly Color StandbyGrey = new Color(0.42f, 0.43f, 0.46f); // dull grey: visible on the dark room floors, clearly "off"
     TowerFloors.CityManifest manifest;
     float scanTimer;
     Vector2 pressPos; bool pressing;
@@ -65,10 +78,13 @@ public class AgentRoomsDirector : MonoBehaviour, StageRunner.IStationProvider
 
     string Key(string name) => $"sg.{Household.MemberId}.{name}";
 
+    /// <summary>The hired agents (the grey, unhired ones standing by aren't yours yet).</summary>
     public IEnumerable<SimAgent> Agents
     {
-        get { foreach (var o in occupants.Values) if (o.sim != null) yield return o.sim; }
+        get { foreach (var o in occupants.Values) if (o.sim != null && o.active) yield return o.sim; }
     }
+
+    int ActiveCount { get { int n = 0; foreach (var o in occupants.Values) if (o.sim != null && o.active) n++; return n; } }
 
     // ---- Lifecycle -----------------------------------------------------------------------------
 
@@ -102,8 +118,8 @@ public class AgentRoomsDirector : MonoBehaviour, StageRunner.IStationProvider
         int saved = assignments.Count;
         SimsHud.Instance?.Notify(
             "Your rooms",
-            saved > 0 ? $"Welcome back, {Household.MemberName}. {saved} agent{(saved == 1 ? " lives" : "s live")} here."
-                      : "Build a room (the blueprint button), add a door, then choose who moves in.",
+            saved > 0 ? $"Welcome back, {Household.MemberName}. {saved} agent{(saved == 1 ? " works" : "s work")} for you; the grey ones are waiting to be hired."
+                      : "Every agent has a room here. The grey ones aren't hired yet: tap one to hire it.",
             new Color(0.27f, 0.78f, 0.98f));
     }
 
@@ -124,6 +140,7 @@ public class AgentRoomsDirector : MonoBehaviour, StageRunner.IStationProvider
         HandleTaps();
         Stroll();
         Glance();
+        Routine();
     }
 
     // ---- Agent kinds ---------------------------------------------------------------------------
@@ -182,10 +199,21 @@ public class AgentRoomsDirector : MonoBehaviour, StageRunner.IStationProvider
                     if (occ?.sim != null) occ.sim.gameObject.SetActive(false);
                     continue;
                 }
-                if (assignments.TryGetValue(id, out var kind))
+                // Who belongs here: the agent moved in, or (a default room nobody's hired for) that
+                // kind's agent, standing by in grey.
+                string kind = null; bool active = false;
+                if (assignments.TryGetValue(id, out var hiredKind)) { kind = hiredKind; active = true; }
+                else if (defaults.TryGetValue(id, out var spare) && !assignments.ContainsValue(spare)) kind = spare;
+
+                if (occ != null && (kind == null || occ.kind != kind || occ.active != active))
                 {
-                    if (occ == null) occ = MoveIn(id, kind, r.Room, real);
-                    else if (occ.sim != null && !occ.sim.gameObject.activeSelf) { RefreshTiles(occ, real); occ.sim.gameObject.SetActive(true); PlaceInRoom(occ); }
+                    MoveOut(id, false); // hired, moved out or replaced: start them over
+                    occ = null;
+                }
+                if (kind != null)
+                {
+                    if (occ == null) occ = MoveIn(id, kind, r.Room, real, active);
+                    else if (occ.sim != null && !occ.sim.gameObject.activeSelf) { LeaveVenue(occ); RefreshTiles(occ, real); occ.sim.gameObject.SetActive(true); PlaceInRoom(occ); occ.where = Where.Room; occ.venue = null; }
                 }
                 else if (announced.Add(id))
                 {
@@ -199,20 +227,20 @@ public class AgentRoomsDirector : MonoBehaviour, StageRunner.IStationProvider
         foreach (var id in occupants.Keys) if (!seen.Contains(id)) gone.Add(id);
         foreach (var id in gone) MoveOut(id, false);
 
-        if (occupants.Count != shownHousehold)
+        if (ActiveCount != shownHousehold)
         {
-            shownHousehold = occupants.Count;
+            shownHousehold = ActiveCount;
             SimsHud.Instance?.ShowHousehold(new List<SimAgent>(Agents), "Your agents");
         }
     }
 
     int shownHousehold = -1;
 
-    Occupant MoveIn(Guid id, string kindId, GameObject room, RealRoom real)
+    Occupant MoveIn(Guid id, string kindId, GameObject room, RealRoom real, bool active = true)
     {
         var kind = Kind(kindId);
         if (kind == null || simPrefab == null) return null;
-        var occ = new Occupant { roomId = id, kind = kindId, room = room };
+        var occ = new Occupant { roomId = id, kind = kindId, room = room, active = active };
         RefreshTiles(occ, real);
 
         var go = Instantiate(simPrefab, transform);
@@ -233,12 +261,37 @@ public class AgentRoomsDirector : MonoBehaviour, StageRunner.IStationProvider
         sim.walkSpeed = 1.1f;
         sim.idlePool = new[] { "Idle", "Weight Shift", "Thinking", "Looking Around", "Talking" };
         sim.Profile = SimProfile.ForRoomAgent(kind, id.ToString(), occ.tiles.Count, manifest?.household);
-        sim.Tint(sim.Profile.color);
+        if (active)
+        {
+            // Hired: their own colour, lit up.
+            sim.Tint(sim.Profile.color);
+            var light = new GameObject("Glow").AddComponent<Light>();
+            light.transform.SetParent(go.transform, false);
+            light.transform.localPosition = new Vector3(0f, 2.6f, 0f) / Mathf.Max(0.01f, simScale);
+            light.type = LightType.Point;
+            light.color = sim.Profile.color;
+            light.intensity = 3.5f;
+            light.range = 4f;
+            light.shadows = LightShadows.None;
+            occ.glow = light;
+        }
+        else
+        {
+            // Not hired: dark grey, no AI. They still go about their day.
+            var p = sim.Profile;
+            p.standby = true;
+            p.subtitle = "Not hired yet: tap to hire";
+            p.mood = "Standing by";
+            p.moodReason = "Hire them to put them to work.";
+            p.moodColor = new Color(0.55f, 0.58f, 0.63f);
+            sim.Tint(StandbyGrey);
+        }
         occ.sim = sim;
         PlaceInRoom(occ);
 
         occupants[id] = occ;
         ApplyObjects(occ);
+        StartDay(occ);
         return occ;
     }
 
@@ -465,7 +518,7 @@ public class AgentRoomsDirector : MonoBehaviour, StageRunner.IStationProvider
                     bt.localScale = Vector3.one * Mathf.Clamp(dist / 21f, 0.5f, 4f) / Mathf.Max(0.01f, occ.sim.transform.lossyScale.y);
                 }
             }
-            if (dt <= 0f || occ.sim == null || !occ.sim.isActiveAndEnabled || occ.sim.Walking) continue;
+            if (dt <= 0f || occ.sim == null || !occ.sim.isActiveAndEnabled || occ.sim.Walking || occ.where != Where.Room) continue;
             if (SimSelection.Current == occ.sim || StageRunner.IsBusy(occ.sim)) continue;
             occ.glanceTimer -= dt;
             if (occ.glanceTimer > 0f) continue;
@@ -562,6 +615,7 @@ public class AgentRoomsDirector : MonoBehaviour, StageRunner.IStationProvider
         foreach (var occ in occupants.Values)
         {
             if (occ.sim == null || !occ.sim.isActiveAndEnabled || occ.sim.Walking || occ.tiles.Count < 2) continue;
+            if (occ.where != Where.Room) continue;         // out in town (Routine)
             if (SimSelection.Current == occ.sim) continue; // stay put while you're looking at them
             if (StageRunner.IsBusy(occ.sim)) continue;     // working a work order: StageRunner moves them
             occ.strollTimer -= dt;
@@ -632,6 +686,7 @@ public class AgentRoomsDirector : MonoBehaviour, StageRunner.IStationProvider
     {
         if (occupants.TryGetValue(roomId, out var occ))
         {
+            LeaveVenue(occ);
             if (SimSelection.Current == occ.sim) SimSelection.Clear();
             if (occ.sim != null) Destroy(occ.sim.gameObject);
             foreach (var o in occ.objects.Values) if (o != null) Destroy(o);
@@ -690,13 +745,14 @@ public class AgentRoomsDirector : MonoBehaviour, StageRunner.IStationProvider
             var real = bp.GetComponent<RealRoom>();
             bool built = real != null && real.RealRoomContainer != null && real.RealRoomContainer.activeInHierarchy;
             if (!built) return;
-            if (occupants.TryGetValue(bp.RoomID, out var occ) && occ.sim != null && occ.sim.isActiveAndEnabled)
+            if (occupants.TryGetValue(bp.RoomID, out var occ) && occ.sim != null)
             {
+                // Out in town: the menu still works (talk, work orders), and work calls them back.
                 SimSelection.Select(occ.sim);
                 SimsHud.Instance?.OpenPie(pos, occ.sim);
                 return;
             }
-            if (!assignments.ContainsKey(bp.RoomID)) OfferMoveIn(pos, bp.RoomID);
+            if (!assignments.ContainsKey(bp.RoomID) && !defaults.ContainsKey(bp.RoomID)) OfferMoveIn(pos, bp.RoomID);
             return;
         }
     }
@@ -728,6 +784,16 @@ public class AgentRoomsDirector : MonoBehaviour, StageRunner.IStationProvider
     void LoadAssignments()
     {
         assignments.Clear();
+        defaults.Clear();
+        if (Household.HostRoomsFor(Household.MemberId) && !string.IsNullOrEmpty(Household.RoomsDefaults))
+        {
+            try
+            {
+                var d = JsonUtility.FromJson<AssignmentList>(Household.RoomsDefaults);
+                foreach (var a in d.rooms) if (Guid.TryParse(a.roomId, out var g)) defaults[g] = a.kind;
+            }
+            catch (Exception e) { Debug.LogWarning($"[Rooms] Default rooms unreadable: {e.Message}"); }
+        }
         var json = Household.HostRoomsFor(Household.MemberId) ? Household.RoomsOccupants : PlayerPrefs.GetString(Key("occupants"), "");
         if (string.IsNullOrEmpty(json)) return;
         try

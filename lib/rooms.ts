@@ -83,42 +83,69 @@ function tileKeys(room: { BluePrintFloorEntities?: Entity[] }): Set<string> {
   return keys;
 }
 
+/** Add a kind's default room to the save unless it's there already. False if the player built there. */
+function addTemplateRoom(save: KitSave, tpl: KitSave): boolean {
+  save.OfficeDatas ??= [];
+  save.RoomDatas ??= [];
+  const room = tpl.RoomDatas![0];
+  if (save.RoomDatas.some((r) => r.RoomID === room.RoomID)) return true;
+  const taken = new Set<string>();
+  for (const r of save.RoomDatas) for (const k of tileKeys(r)) taken.add(k);
+  for (const k of tileKeys(room)) if (taken.has(k)) return false;
+  save.RoomDatas.push(room);
+  for (const office of tpl.OfficeDatas ?? []) {
+    const mine = office.Rooms?.filter((x) => x.RoomID === room.RoomID) ?? [];
+    if (!mine.length) continue;
+    let target = save.OfficeDatas.find((o) => JSON.stringify(o.OfficeType) === JSON.stringify(office.OfficeType));
+    if (!target) { target = { ...office, Rooms: [] }; save.OfficeDatas.push(target); }
+    target.Rooms ??= [];
+    target.Rooms.push(...mine);
+  }
+  // Office-level furniture (the kit's own, outside rooms) comes from the first save only.
+  if (!save.FurnitureManagerData && tpl.FurnitureManagerData) save.FurnitureManagerData = tpl.FurnitureManagerData;
+  return true;
+}
+
+const emptySave = (): KitSave => ({ OfficeDatas: [], RoomDatas: [], FurnitureManagerData: { OfficeFurnitureEntities: [] } });
+
 /**
- * Hire an agent: add its default room to the member's save and move the agent in.
+ * The building is full from the start: every agent kind has its default room, whether or not
+ * it's hired. Unhired agents stand by in theirs, grey (Unity), and use no AI. Adds any default
+ * room the save is missing (unless the player built over its spot) and returns which room is
+ * whose: { rooms: [{ roomId, kind }] }, the same shape as occupants.
+ */
+export async function ensureDefaults(member: string, kinds: string[]): Promise<{ rooms: Rooms; defaults: Occupant[] }> {
+  const rooms = await loadRooms(member);
+  const save: KitSave = rooms.save ? JSON.parse(rooms.save) : emptySave();
+  const before = JSON.stringify(save.RoomDatas?.map((r) => r.RoomID) ?? []);
+  const defaults: Occupant[] = [];
+  for (const kind of kinds) {
+    const tpl = await template(kind);
+    if (!tpl?.RoomDatas?.length) continue;
+    if (addTemplateRoom(save, tpl)) defaults.push({ roomId: tpl.RoomDatas[0].RoomID, kind });
+  }
+  if (JSON.stringify(save.RoomDatas?.map((r) => r.RoomID) ?? []) !== before) {
+    rooms.save = JSON.stringify(save);
+    await writeRooms(member, rooms);
+  }
+  return { rooms, defaults };
+}
+
+/**
+ * Hire an agent: make sure its default room is in the member's save and move the agent in.
  * Returns what happened, so the host can tell the player.
  */
 export async function hire(member: string, kind: string): Promise<{ rooms: Rooms; placed: boolean; roomId?: string; reason?: string }> {
   const rooms = await loadRooms(member);
   const tpl = await template(kind);
   if (!tpl?.RoomDatas?.length) return { rooms, placed: false, reason: "No default room exists for this agent yet." };
-  const save: KitSave = rooms.save ? JSON.parse(rooms.save) : { OfficeDatas: [], RoomDatas: [], FurnitureManagerData: { OfficeFurnitureEntities: [] } };
-  save.OfficeDatas ??= [];
-  save.RoomDatas ??= [];
-
-  const room = tpl.RoomDatas[0];
-  const already = save.RoomDatas.find((r) => r.RoomID === room.RoomID);
-  if (!already) {
-    const taken = new Set<string>();
-    for (const r of save.RoomDatas) for (const k of tileKeys(r)) taken.add(k);
-    for (const k of tileKeys(room)) {
-      if (taken.has(k)) {
-        return { rooms, placed: false, reason: "You've built where this agent's default room goes. Build a room for them and tap it to move them in." };
-      }
-    }
-    save.RoomDatas.push(room);
-    for (const office of tpl.OfficeDatas ?? []) {
-      const mine = office.Rooms?.filter((x) => x.RoomID === room.RoomID) ?? [];
-      if (!mine.length) continue;
-      let target = save.OfficeDatas.find((o) => JSON.stringify(o.OfficeType) === JSON.stringify(office.OfficeType));
-      if (!target) { target = { ...office, Rooms: [] }; save.OfficeDatas.push(target); }
-      target.Rooms ??= [];
-      target.Rooms.push(...mine);
-    }
-    // Office-level furniture (the kit's own, outside rooms) comes from the first save only.
-    if (!save.FurnitureManagerData && tpl.FurnitureManagerData) save.FurnitureManagerData = tpl.FurnitureManagerData;
+  const save: KitSave = rooms.save ? JSON.parse(rooms.save) : emptySave();
+  if (!addTemplateRoom(save, tpl)) {
+    return { rooms, placed: false, reason: "You've built where this agent's default room goes. Build a room for them and tap it to move them in." };
   }
+  const room = tpl.RoomDatas[0];
   rooms.save = JSON.stringify(save);
-  rooms.occupants = rooms.occupants.filter((o) => o.roomId !== room.RoomID);
+  rooms.occupants = rooms.occupants.filter((o) => o.roomId !== room.RoomID && o.kind !== kind);
   rooms.occupants.push({ roomId: room.RoomID, kind });
   await writeRooms(member, rooms);
   return { rooms, placed: true, roomId: room.RoomID };
