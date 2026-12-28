@@ -127,6 +127,7 @@ public class StageRunner : MonoBehaviour
         label.outlineColor = new Color32(10, 14, 24, 255);
         label.rectTransform.sizeDelta = new Vector2(8f, 1.5f);
         label.textWrappingMode = TextWrappingModes.NoWrap;
+        TagBackdrop.Attach(label);
         go.SetActive(false);
     }
 
@@ -148,10 +149,10 @@ public class StageRunner : MonoBehaviour
             case "build": text = "Working"; color = Working; act = "Weight Shift"; break;
             case "verify":
                 bool graded = m.note != null && (m.note.StartsWith("Passed") || m.note.StartsWith("Failed"));
-                text = !graded ? "Under review" : m.pass ? "Passed review ✓" : waiting ? "Failed review ✗" : "Failed review: reworking";
+                text = !graded ? "Under review" : m.pass ? "Passed review" : waiting ? "Failed review" : "Failed review: reworking";
                 color = !graded ? Working : m.pass ? Good : Bad; act = "Looking Around"; break;
             case "approve": text = waiting ? "Needs your approval" : "Approval"; color = waiting ? NeedsYou : Working; act = "Talking"; break;
-            case "done": text = "Done ✓"; color = Good; act = "Idle"; break;
+            case "done": text = "Done"; color = Good; act = "Idle"; break;
             case "meeting": text = "In the meeting"; color = Working; act = "Thinking"; break;
             default: text = m.stage; color = Working; act = "Idle"; break;
         }
@@ -190,7 +191,7 @@ public class StageRunner : MonoBehaviour
         if (stage != "" && !stage.StartsWith("life:")) return;
         if (m.phase == "done")
         {
-            label.text = m.activity == "sleep" ? "Rested ✓" : m.activity == "play" ? "Practice done ✓" : "In step ✓";
+            label.text = m.activity == "sleep" ? "Rested" : m.activity == "play" ? "Practice done" : "In step";
             label.color = Good;
             doneTimer = 3f;
             return;

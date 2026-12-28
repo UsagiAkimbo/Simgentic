@@ -54,7 +54,7 @@ export default function BuyPanel({ kinds, onClose, onChanged, onOpenObject }: {
           <h2 className="flex-1 text-lg font-semibold">Buy</h2>
           <button type="button" onClick={onClose} aria-label="Close" className="rounded-md px-2 py-1 text-slate-400 hover:bg-white/10 hover:text-white">×</button>
         </div>
-        <p className="mb-4 text-slate-300">Place an object in an agent&apos;s room and the agent gains what it does. Only objects that really work are here; more arrive as their abilities are built.</p>
+        <p className="mb-4 text-slate-300">Place an object in an agent&apos;s room and the agent gains what it does.</p>
         {error && <div className="mb-3 rounded-md bg-red-500/15 px-3 py-2 text-red-200">{error}</div>}
         {catalog.map((o) => (
           <section key={o.id} className="mb-3 rounded-xl bg-slate-800/60 p-4">

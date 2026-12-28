@@ -83,11 +83,104 @@ namespace Simgentic.EditorTools
             else Debug.LogWarning("[Simgentic] Stale or missing in project: " + string.Join(", ", stale));
         }
 
+        // ---- Website build -------------------------------------------------------
+        // The website only ever shows the Rooms district, but the full build also carries the old
+        // sprite office, the city, the tower and the construction site. This one ships an almost
+        // empty Boot scene (camera + BridgeReceiver, so the host still gets its first "ready") and
+        // the Rooms, into public/unity/Web. The desktop edition keeps using public/unity/Build.
+
+        const string BootScenePath = "Assets/Scenes/Simgentic_Boot.unity";
+        const string WebRoomsScenePath = "Assets/Scenes/Simgentic_Rooms.unity";
+
+        [MenuItem("Tools/Simgentic/Build Website to Repo", priority = 31)]
+        public static void BuildWebsiteToRepo()
+        {
+            if (!RepoReachable()) return;
+            if (!File.Exists(BootScenePath) && !MakeBootScene()) return;
+            WebSizedTextures();
+            StripKitMenus.Active = true;
+            try { Build(new[] { BootScenePath, WebRoomsScenePath }, "WebGL-website", Path.Combine(RepoPath, "public", "unity", "Web")); }
+            finally { StripKitMenus.Active = false; }
+        }
+
+        // The room kit ships its interface and blueprint textures uncompressed at up to 2048 px
+        // (16 MB each in memory). For WebGL only: 1024 px and compressed. Other platforms keep theirs.
+        static void WebSizedTextures()
+        {
+            const string kit = "Assets/RoomBuildingStarterKit/Assets/Textures/";
+            int changed = 0;
+            foreach (var guid in AssetDatabase.FindAssets("t:Texture2D", new[] { kit + "BuildSystem", kit + "UI" }))
+            {
+                var path = AssetDatabase.GUIDToAssetPath(guid);
+                if (!(AssetImporter.GetAtPath(path) is TextureImporter ti)) continue;
+                var web = ti.GetPlatformTextureSettings("WebGL");
+                if (web.overridden || ti.textureCompression != TextureImporterCompression.Uncompressed) continue;
+                web.overridden = true;
+                web.maxTextureSize = Mathf.Min(1024, ti.maxTextureSize);
+                web.format = TextureImporterFormat.Automatic;
+                web.textureCompression = TextureImporterCompression.CompressedHQ;
+                ti.SetPlatformTextureSettings(web);
+                ti.SaveAndReimport();
+                changed++;
+            }
+            if (changed > 0) Debug.Log($"[Simgentic] Web-sized {changed} kit texture(s) (WebGL override only).");
+        }
+
+        // Leaves the kit's own menus out of the website build. Works on the build's copy of the
+        // scene; the scene asset isn't touched. Nothing opens them once the kit's toolbar is hidden
+        // (AgentRoomsDirector.HideKitToolbar).
+        class StripKitMenus : UnityEditor.Build.IProcessSceneWithReport
+        {
+            public static bool Active;
+            static readonly string[] Names = { "PauseGameMenu", "GameSettingsMenu", "SaveGameMenu", "GameNameLogo" };
+            public int callbackOrder => 0;
+            public void OnProcessScene(UnityEngine.SceneManagement.Scene scene, BuildReport report)
+            {
+                if (!Active || report == null) return;
+                var gone = new List<string>();
+                foreach (var root in scene.GetRootGameObjects())
+                {
+                    if (root.name != "UI") continue;
+                    foreach (var name in Names)
+                    {
+                        var t = root.transform.Find(name);
+                        if (t == null) continue;
+                        UnityEngine.Object.DestroyImmediate(t.gameObject);
+                        gone.Add(name);
+                    }
+                }
+                if (gone.Count > 0) Debug.Log("[Simgentic] Left out of the website build: " + string.Join(", ", gone));
+            }
+        }
+
+        static bool MakeBootScene()
+        {
+            var bridge = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/BridgeReceiver.prefab");
+            if (bridge == null) { Debug.LogError("[Simgentic] Assets/Prefabs/BridgeReceiver.prefab is missing; no Boot scene made."); return false; }
+            var scene = UnityEditor.SceneManagement.EditorSceneManager.NewScene(
+                UnityEditor.SceneManagement.NewSceneSetup.EmptyScene, UnityEditor.SceneManagement.NewSceneMode.Additive);
+            var cam = new GameObject("Main Camera", typeof(Camera), typeof(AudioListener)) { tag = "MainCamera" };
+            cam.GetComponent<Camera>().clearFlags = CameraClearFlags.SolidColor;
+            cam.GetComponent<Camera>().backgroundColor = new Color(0.043f, 0.063f, 0.125f);
+            cam.GetComponent<Camera>().cullingMask = 0;
+            UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(cam, scene);
+            PrefabUtility.InstantiatePrefab(bridge, scene);
+            bool saved = UnityEditor.SceneManagement.EditorSceneManager.SaveScene(scene, BootScenePath);
+            UnityEditor.SceneManagement.EditorSceneManager.CloseScene(scene, true);
+            Debug.Log(saved ? "[Simgentic] Made " + BootScenePath : "[Simgentic] Couldn't save " + BootScenePath);
+            return saved;
+        }
+
         [MenuItem("Tools/Simgentic/Build WebGL to Repo", priority = 30)]
         public static void BuildWebGLToRepo()
         {
             if (!RepoReachable()) return;
+            var scenes = EditorBuildSettings.scenes.Where(s => s.enabled).Select(s => s.path).ToArray();
+            Build(scenes, "WebGL", RepoBuildDir);
+        }
 
+        static void Build(string[] scenes, string outFolder, string repoDir)
+        {
             var stale = StaleFiles();
             if (stale.Count > 0)
             {
@@ -102,7 +195,6 @@ namespace Simgentic.EditorTools
                 return;
             }
 
-            var scenes = EditorBuildSettings.scenes.Where(s => s.enabled).Select(s => s.path).ToArray();
             if (scenes.Length == 0)
             {
                 Debug.LogError("[Simgentic] Build refused: no enabled scenes in Build Settings.");
@@ -120,7 +212,7 @@ namespace Simgentic.EditorTools
                 return;
             }
 
-            string outDir = Path.Combine(ProjectRoot, "Builds", "WebGL", BuildName);
+            string outDir = Path.Combine(ProjectRoot, "Builds", outFolder, BuildName);
             var options = new BuildPlayerOptions
             {
                 scenes = scenes,
@@ -138,7 +230,8 @@ namespace Simgentic.EditorTools
                       $"{summary.totalTime.TotalSeconds:F0}s");
             if (summary.result != BuildResult.Succeeded) return;
 
-            CopyBuildToRepo(Path.Combine(outDir, "Build"));
+            LogLargestAssets(report);
+            CopyBuildToRepo(Path.Combine(outDir, "Build"), repoDir);
         }
 
         [MenuItem("Tools/Simgentic/Set Repo Path...", priority = 50)]
@@ -152,7 +245,21 @@ namespace Simgentic.EditorTools
 
         // ---- Helpers -------------------------------------------------------------
 
-        static void CopyBuildToRepo(string builtDir)
+        // What the download is made of, before compression: the 40 biggest assets.
+        static void LogLargestAssets(BuildReport report)
+        {
+            var sizes = new Dictionary<string, ulong>();
+            foreach (var pack in report.packedAssets)
+                foreach (var a in pack.contents)
+                {
+                    sizes.TryGetValue(a.sourceAssetPath, out var n);
+                    sizes[a.sourceAssetPath] = n + a.packedSize;
+                }
+            Debug.Log("[Simgentic] Largest assets (uncompressed):\n" + string.Join("\n",
+                sizes.OrderByDescending(x => x.Value).Take(40).Select(x => $"{x.Value / 1048576f:F1} MB  {x.Key}")));
+        }
+
+        static void CopyBuildToRepo(string builtDir, string repoDir)
         {
             var missing = BuildFiles.Where(f => !File.Exists(Path.Combine(builtDir, f))).ToList();
             if (missing.Count > 0)
@@ -164,10 +271,10 @@ namespace Simgentic.EditorTools
                                "Check WebGL compression (gzip + decompression fallback) and name-files-as-hashes (off).");
                 return;
             }
-            Directory.CreateDirectory(RepoBuildDir);
+            Directory.CreateDirectory(repoDir);
             foreach (var f in BuildFiles)
-                File.Copy(Path.Combine(builtDir, f), Path.Combine(RepoBuildDir, f), true);
-            Debug.Log($"[Simgentic] Copied {BuildFiles.Length} build files to {RepoBuildDir}");
+                File.Copy(Path.Combine(builtDir, f), Path.Combine(repoDir, f), true);
+            Debug.Log($"[Simgentic] Copied {BuildFiles.Length} build files to {repoDir}");
         }
 
         static bool RepoReachable()

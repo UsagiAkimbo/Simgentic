@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { useDemo } from "@/lib/demo/context";
 
 // Usage & credits (app/api/usage, lib/usage.ts): what the household's agents have cost on the
 // Claude API this month, the monthly budget, and an estimate of the Anthropic credits left.
@@ -25,6 +26,7 @@ const monthName = (m: string) => new Date(`${m}-15T00:00:00Z`).toLocaleDateStrin
 const shift = (m: string, by: number) => { const d = new Date(`${m}-15T00:00:00Z`); d.setUTCMonth(d.getUTCMonth() + by); return d.toISOString().slice(0, 7); };
 
 export default function UsagePanel({ onClose, onChanged }: { onClose: () => void; onChanged: () => void }) {
+  const demo = useDemo();
   const [data, setData] = useState<Data | null>(null);
   const [month, setMonth] = useState<string | null>(null);
   const [budget, setBudget] = useState("");
@@ -91,7 +93,7 @@ export default function UsagePanel({ onClose, onChanged }: { onClose: () => void
               </div>
               <div className="my-2 h-2 rounded-full bg-slate-700"><div className={`h-2 rounded-full ${pct >= 100 ? "bg-red-400" : pct >= 80 ? "bg-amber-400" : "bg-emerald-400"}`} style={{ width: `${pct}%` }} /></div>
               <div className="text-xs text-slate-300">{money(f.spentUsd)} spent of a {money(f.budgetUsd)} monthly budget, by the whole household.{f.stopAtBudget ? " Agents stop taking paid work when it runs out." : " Agents keep working past it."}</div>
-              {f.creditsLeftUsd !== null ? (
+              {demo ? <div className="mt-2 text-xs text-slate-400">Demo: this is pretend money. The amounts are close to what jobs like these really cost.</div> : f.creditsLeftUsd !== null ? (
                 <div className="mt-2 text-xs text-slate-300">
                   Anthropic credits left: <b className={f.creditsLeftUsd <= 1 ? "text-red-300" : "text-slate-100"}>about {money(Math.max(0, f.creditsLeftUsd))}</b>
                   {" "}(you entered {money(f.creditsBalanceUsd ?? 0)} on {new Date(f.creditsSetAt!).toLocaleDateString()}, minus what Simgentic has spent since).
@@ -116,7 +118,7 @@ export default function UsagePanel({ onClose, onChanged }: { onClose: () => void
                   <input type="checkbox" checked={f.stopAtBudget} disabled={busy} onChange={(e) => save({ stopAtBudget: e.target.checked }, e.target.checked ? "Agents will stop at the budget." : "Agents will keep working past the budget.")} className="accent-sky-400" />
                   Stop paid work when the month&apos;s budget is used up
                 </label>
-                <div className="flex flex-wrap items-center gap-2 border-t border-white/10 pt-3">
+                {!demo && <div className="flex flex-wrap items-center gap-2 border-t border-white/10 pt-3">
                   <label htmlFor="credits" className="w-40 font-semibold">Credit balance</label>
                   <span className="text-slate-400">$</span>
                   <input id="credits" type="number" min={0} step={0.01} placeholder={f.creditsBalanceUsd !== null ? "new balance" : "e.g. 25.00"} value={credits} onChange={(e) => setCredits(e.target.value)}
@@ -124,10 +126,10 @@ export default function UsagePanel({ onClose, onChanged }: { onClose: () => void
                   <button type="button" disabled={busy || credits === ""} onClick={() => save({ creditsUsd: Number(credits) }, "Balance saved.")}
                     className="rounded-md bg-sky-500 px-3 py-1.5 font-semibold text-slate-950 disabled:opacity-40">Set</button>
                   {f.creditsBalanceUsd !== null && <button type="button" disabled={busy} onClick={() => save({ creditsUsd: null }, "Credits cleared.")} className="rounded-md px-2 py-1.5 text-slate-400 hover:bg-white/10">Clear</button>}
-                </div>
-                <p className="text-xs text-slate-400">
+                </div>}
+                {!demo && <p className="text-xs text-slate-400">
                   Copy the balance from the Billing page of the Claude Console (platform.claude.com) whenever you add credits. Anthropic doesn&apos;t let individual accounts read it automatically, so Simgentic counts down from what you enter. Other apps using the same API key aren&apos;t counted.
-                </p>
+                </p>}
                 {note && <p className="text-xs text-emerald-300">{note}</p>}
               </section>
             ) : (
@@ -167,9 +169,9 @@ export default function UsagePanel({ onClose, onChanged }: { onClose: () => void
                 {usage.map((m) => <div key={m.id} className="flex justify-between py-0.5"><span>{m.name}</span><span className="text-slate-300">{money(m.usage.totalUsd)}</span></div>)}
               </section>
             )}
-            <p className="mt-4 text-xs text-slate-500">
+            {!demo && <p className="mt-4 text-xs text-slate-500">
               {calls} API call{calls === 1 ? "" : "s"} · {tokens(tin)} tokens in · {tokens(tout)} out{searches ? ` · ${searches} web searches` : ""}. Priced at Anthropic&apos;s list rates without caching discounts, so real charges can only be lower.
-            </p>
+            </p>}
           </>
         )}
       </div>

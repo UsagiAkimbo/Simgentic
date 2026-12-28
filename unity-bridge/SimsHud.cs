@@ -247,6 +247,11 @@ public class SimsHud : MonoBehaviour
     void Update()
     {
         AdaptScaler(false);
+        if (household != null)
+        {
+            bool show = householdWanted && !KitListOpen();
+            if (household.activeSelf != show) household.SetActive(show);
+        }
         clockTimer -= Time.unscaledDeltaTime;
         if (clock != null && clockTimer <= 0f)
         {
@@ -261,7 +266,9 @@ public class SimsHud : MonoBehaviour
         bool l = Screen.width > Screen.height;
         if (!force && l == landscape) return;
         landscape = l;
-        scaler.referenceResolution = l ? new Vector2(1920f, 1080f) : new Vector2(1080f, 1920f);
+        scaler.referenceResolution = l ? new Vector2(1920f, 1080f)
+            : WebEdition ? new Vector2(880f, 1760f) // fewer panels than the city, so phones get bigger text
+            : new Vector2(1080f, 1920f);
         scaler.matchWidthOrHeight = l ? 1f : 0f;
     }
 
@@ -304,12 +311,24 @@ public class SimsHud : MonoBehaviour
                 : $"${spentUsd:0.00} spent of ${budgetUsd:0.00}";
     }
 
+    bool householdWanted;
+
+    // Build mode: the kit's room or furniture list fills the left side, where the portraits are.
+    static bool KitListOpen()
+    {
+        if (AgentRoomsDirector.Instance == null) return false;
+        var ui = RoomBuildingStarterKit.UI.InGameUI.inst;
+        return ui != null && ((ui.RoomListPanel != null && ui.RoomListPanel.activeInHierarchy)
+                           || (ui.FurnitureListPanel != null && ui.FurnitureListPanel.activeInHierarchy));
+    }
+
     public void ShowHousehold(IList<SimAgent> sims, string caption = null)
     {
         foreach (var p in portraits) if (p != null) Destroy(p);
         portraits.Clear();
         if (household == null || portraitTemplate == null) return;
-        household.SetActive(sims != null && sims.Count > 0);
+        householdWanted = sims != null && sims.Count > 0;
+        household.SetActive(householdWanted && !KitListOpen());
         if (sims == null) return;
         int i = 0;
         foreach (var s in sims)
@@ -444,6 +463,11 @@ public class SimsHud : MonoBehaviour
     public void SetMode(string id)
     {
         ClosePie();
+        if (id == "map" && WebEdition)
+        {
+            HostBridge.Send("agent.hire", ""); // one district on the website, so Map is the Hire button
+            return;
+        }
         if (id == "buy" && AgentRoomsDirector.Instance != null)
         {
             HostBridge.Send("buy.open", ""); // objects that give agents abilities (components/BuyPanel)
@@ -519,15 +543,20 @@ public class SimsHud : MonoBehaviour
     /// </summary>
     public static bool WebEdition { get; private set; }
 
+    /// <summary>The public demo ("demo"): the website, with office hours all day so visitors never find it asleep.</summary>
+    public static bool DemoEdition { get; private set; }
+
     public static void SetEdition(string edition)
     {
-        WebEdition = edition == "web";
+        DemoEdition = edition == "demo";
+        WebEdition = edition == "web" || DemoEdition;
         Instance?.ApplyEdition();
     }
 
     void ApplyEdition()
     {
         if (!WebEdition) return;
+        AdaptScaler(true);
         if (mapPanel != null)
             foreach (var n in new[] { "Dist_HQ", "Dist_Commerce", "Dist_Construction" })
             {
@@ -554,9 +583,15 @@ public class SimsHud : MonoBehaviour
             var body = Txt(menuPanel, "Body");
             if (body != null) body.text = WebHelp;
         }
-        var back = root != null ? root.Find("FloorHud/BackButton") : null;
-        if (back != null) back.gameObject.SetActive(false);
-        CloseGaps(mapPanel);
+        // There is only one place to be, so no lot chip (the host's name button sits there), and
+        // Live has nothing to return from: Build, Buy and Hire each open and close themselves.
+        var lot = root != null ? root.Find("FloorHud") : null;
+        if (lot != null) lot.gameObject.SetActive(false);
+        var live = Child(modeBar, "Mode_live");
+        if (live != null) live.gameObject.SetActive(false);
+        var hire = Child(modeBar, "Mode_map")?.GetComponentInChildren<TMP_Text>(true);
+        if (hire != null) hire.text = "Hire";
+        if (mapPanel != null) mapPanel.SetActive(false);
         CloseGaps(menuPanel);
     }
 
@@ -596,7 +631,7 @@ public class SimsHud : MonoBehaviour
 
     const string WebHelp =
         "Each agent lives in its own room. Tap one to talk, give it a work order or check its memory. " +
-        "Build adds rooms; Map hires another agent. The clock sets agent life: Play and Fast let agents rest, " +
+        "Build adds rooms; Hire brings in another agent. The clock sets agent life: Play and Fast let agents rest, " +
         "practise and learn between jobs. The money at the top is what your agents have spent this month: " +
         "tap it for usage, your budget and credits.";
 

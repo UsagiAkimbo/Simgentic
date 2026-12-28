@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useDemo } from "@/lib/demo/context";
+import { JOBS } from "@/lib/demo/content";
 
 // Work orders: the agent pipeline (app/api/work, lib/pipeline) for one agent, opened from the
 // Sims HUD ("Assign a brief…", "Send a work order…", "Promote…"). Three tabs:
@@ -38,7 +40,7 @@ const LIGHT: Stage[] = ["brief", "build", "done"];
 const RUNGS = [
   { n: 1, name: "Shadow", text: "Nothing is final until you accept it." },
   { n: 2, name: "Skill + check", text: "Reversible work that passes every check finishes on its own." },
-  { n: 3, name: "Automated", text: "As rung 2, and may run on a schedule (coming later)." },
+  { n: 3, name: "Automated", text: "Works like rung 2 for now." },
 ];
 const STATUS_TONE: Record<Task["status"], string> = {
   running: "bg-sky-500/20 text-sky-200", waiting: "bg-amber-500/20 text-amber-200", done: "bg-emerald-500/20 text-emerald-200",
@@ -84,8 +86,8 @@ async function sse(body: object, onEvent: (e: { type: string; [k: string]: unkno
   return error;
 }
 
-export default function WorkOrderPanel({ agentId, tab: initialTab, onClose, onEvent, onSpend }: {
-  agentId: string; tab: WorkTab; onClose: () => void; onEvent: (e: StageEvent) => void; onSpend: () => void;
+export default function WorkOrderPanel({ agentId, tab: initialTab, job, onClose, onEvent, onSpend }: {
+  agentId: string; tab: WorkTab; /** Demo: start this sample brief right away. */ job?: string; onClose: () => void; onEvent: (e: StageEvent) => void; onSpend: () => void;
 }) {
   const [tab, setTab] = useState<WorkTab>(initialTab);
   const [agent, setAgent] = useState<Agent | null>(null);
@@ -149,6 +151,15 @@ export default function WorkOrderPanel({ agentId, tab: initialTab, onClose, onEv
     }
   }
 
+  const demo = useDemo();
+  const started = useRef(false);
+  const start = (text: string) => { setTask(null); go({ op: "create", agent: agentId, brief: text }); };
+  useEffect(() => {
+    if (!job || started.current) return;
+    started.current = true;
+    start(job);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the panel opens with a job
+  }, [job]);
   const create = () => { if (brief.trim()) { setTask(null); go({ op: "create", agent: agentId, brief }); setBrief(""); } };
   const decide = (action: string, extra: object = {}) => task && go({ op: "decide", taskId: task.id, action, ...extra });
 
@@ -193,7 +204,17 @@ export default function WorkOrderPanel({ agentId, tab: initialTab, onClose, onEv
 
           {tab === "order" && (
             <>
-              {!task && (
+              {!task && demo && (
+                <div className="space-y-2">
+                  <p className="text-slate-300">Pick a sample job. The agent says what it understood, builds it, and a separate reviewer checks it before you see it.</p>
+                  {JOBS.filter((j) => `kind:${j.agent}` === agentId).map((j) => (
+                    <button key={j.id} type="button" disabled={busy} onClick={() => start(j.brief)} className="w-full rounded-lg bg-slate-800 p-3 text-left hover:bg-slate-700 disabled:opacity-40">
+                      <b className="block">{j.title}</b><span className="text-slate-300">{j.brief}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+              {!task && !demo && (
                 <div className="space-y-2">
                   <p className="text-slate-300">Write a brief. Aim for the outcome you want, not just the task. Full work gets restated for you to confirm, checked for a flawed premise, built, and graded by an independent reviewer.</p>
                   <textarea value={brief} onChange={(e) => setBrief(e.target.value)} rows={5} maxLength={4000} placeholder="What should this agent get done?"
@@ -234,10 +255,10 @@ export default function WorkOrderPanel({ agentId, tab: initialTab, onClose, onEv
                       {task.restatement.assumptions.length > 0 && (
                         <div><b>My assumptions:</b><ul className="ml-5 list-disc text-slate-300">{task.restatement.assumptions.map((a, i) => <li key={i}>{a}</li>)}</ul></div>
                       )}
-                      <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} placeholder="Or correct me…" className="w-full rounded-md bg-slate-900 p-2 focus:outline-none focus:ring-2 focus:ring-sky-500" />
+                      {!demo && <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} placeholder="Or correct me…" className="w-full rounded-md bg-slate-900 p-2 focus:outline-none focus:ring-2 focus:ring-sky-500" />}
                       <div className="flex flex-wrap justify-end gap-2">
                         <button type="button" disabled={busy} onClick={() => decide("cancel")} className="rounded-md px-3 py-1.5 text-slate-400 hover:text-white">Cancel</button>
-                        <button type="button" disabled={busy || !note.trim()} onClick={() => decide("correct", { text: note })} className="rounded-md bg-slate-700 px-3 py-1.5 disabled:opacity-40">Send correction</button>
+                        {!demo && <button type="button" disabled={busy || !note.trim()} onClick={() => decide("correct", { text: note })} className="rounded-md bg-slate-700 px-3 py-1.5 disabled:opacity-40">Send correction</button>}
                         <button type="button" disabled={busy} onClick={() => decide("confirm")} className="rounded-md bg-emerald-500 px-3 py-1.5 font-semibold text-slate-950">That&apos;s right, go</button>
                       </div>
                     </section>
@@ -328,11 +349,11 @@ export default function WorkOrderPanel({ agentId, tab: initialTab, onClose, onEv
                   )}
 
                   <div className="flex flex-wrap items-center gap-3 text-xs text-slate-400">
-                    <span>Cost {usd(task.cost.usd)}</span>
-                    <span>{task.cost.inputTokens.toLocaleString()} in / {task.cost.outputTokens.toLocaleString()} out{task.cost.searches ? ` · ${task.cost.searches} searches` : ""}</span>
+                    {(!demo || task.cost.usd > 0) && <span>{demo ? "Sample cost" : "Cost"} {usd(task.cost.usd)}</span>}
+                    {!demo && <span>{task.cost.inputTokens.toLocaleString()} in / {task.cost.outputTokens.toLocaleString()} out{task.cost.searches ? ` · ${task.cost.searches} searches` : ""}</span>}
                     <span>{secs(Object.values(task.stageMs).reduce((a, b) => a + (b ?? 0), 0))}</span>
                     {!busy && task.status !== "waiting" && task.status !== "running" && (
-                      <button type="button" onClick={() => setTask(null)} className="ml-auto rounded-md bg-slate-800 px-3 py-1.5 text-sm text-slate-100 hover:bg-slate-700">New work order</button>
+                      <button type="button" onClick={() => setTask(null)} className="ml-auto rounded-md bg-slate-800 px-3 py-1.5 text-sm text-slate-100 hover:bg-slate-700">{demo ? "Try another job" : "New work order"}</button>
                     )}
                   </div>
                 </div>
@@ -431,7 +452,8 @@ export default function WorkOrderPanel({ agentId, tab: initialTab, onClose, onEv
           {tab === "trust" && agent && record && (
             <div className="space-y-3">
               <ol className="space-y-2">
-                {RUNGS.map((r) => (
+                {/* Rung 3 does nothing extra until schedules exist, so it isn't offered. */}
+                {RUNGS.filter((r) => r.n < 3 || rung === 3).map((r) => (
                   <li key={r.n} className={`rounded-lg p-3 ${r.n === rung ? "bg-sky-500/15 ring-1 ring-sky-400/50" : "bg-slate-800/50"}`}>
                     <div className="flex items-center gap-2">
                       <b>Rung {r.n}: {r.name}</b>

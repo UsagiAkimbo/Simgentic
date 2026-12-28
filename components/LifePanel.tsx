@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useDemo } from "@/lib/demo/context";
 
 // Agent life & budget (app/api/growth): the household's daily cap for growth activities, what
 // it pays for, and what the agents have been up to. Opened from the game menu.
@@ -16,6 +17,7 @@ export default function LifePanel({ autonomy, lastActivity, onClose, onHomeChang
   onClose: () => void;
   onHomeChanged?: () => void;
 }) {
+  const demo = useDemo();
   const [budget, setBudget] = useState<Budget | null>(null);
   const [cap, setCap] = useState(1);
   const [agents, setAgents] = useState<Status[]>([]);
@@ -81,11 +83,12 @@ export default function LifePanel({ autonomy, lastActivity, onClose, onHomeChang
           </section>
         )}
 
-        <Home canEdit={budget?.canEdit ?? false} onChanged={onHomeChanged} />
+        {demo && <p className="mb-4 text-xs text-slate-400">Demo: agents stroll around town, but nothing is learned and the money is pretend.</p>}
+        {!demo && <Home canEdit={budget?.canEdit ?? false} onChanged={onHomeChanged} />}
 
         <section className="space-y-2">
           <div className="text-xs uppercase tracking-wide text-slate-400">Your agents</div>
-          {agents.length === 0 && <p className="text-slate-400">No agents yet. Hire one from the map.</p>}
+          {agents.length === 0 && <p className="text-slate-400">No agents yet. Tap Hire to bring one in.</p>}
           {agents.map((a) => (
             <div key={a.agentId} className="rounded-lg bg-slate-800/50 p-3">
               <div className="mb-1 flex items-center"><b className="flex-1">{a.name}</b>{a.backlog > 0 && <span className="text-xs text-slate-400">{a.backlog} work order{a.backlog > 1 ? "s" : ""} to study</span>}</div>

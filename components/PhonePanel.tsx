@@ -137,7 +137,8 @@ export default function PhonePanel({ onClose, onOpenMessages }: { onClose: () =>
           </>
         )}
 
-        {data && data.placed && !line?.managed && (
+        {/* Renting a number is the normal way; this is only for sites that can't, or lines already set up so. */}
+        {data && data.placed && !line?.managed && (!data.managedAvailable || line) && (
           <details className="mt-2 rounded-xl bg-slate-800/30 p-3 text-slate-300">
             <summary className="cursor-pointer text-xs text-slate-400">Advanced: use your own Twilio number</summary>
             <div className="mt-2 space-y-2">

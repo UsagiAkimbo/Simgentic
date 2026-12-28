@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { useDemo } from "@/lib/demo/context";
 
 // One object, several functions (cuts down on clutter): tapping a filing cabinet or an easel in an
 // agent's room opens this panel, with one drawer per thing the object holds.
@@ -36,6 +37,7 @@ export default function CabinetPanel({ object, agent, title, onClose, onSpend }:
   onClose: () => void;
   onSpend: () => void;
 }) {
+  const demo = useDemo();
   const easel = object === "easel";
   const [drawers, setDrawers] = useState<Drawer[]>([]);
   const [credits, setCredits] = useState("");
@@ -51,7 +53,7 @@ export default function CabinetPanel({ object, agent, title, onClose, onSpend }:
   }, [agent, easel]);
 
   const tabs: { id: string; label: string }[] = easel
-    ? [{ id: "gallery", label: "Gallery" }, { id: "make", label: "Make an image" }, { id: "files", label: "Files" }]
+    ? [{ id: "gallery", label: "Gallery" }, ...(demo ? [] : [{ id: "make", label: "Make an image" }]), { id: "files", label: "Files" }]
     : [...drawers.map((d) => ({ id: d.name, label: d.label })), { id: "files", label: "Files" }];
 
   return (
@@ -62,7 +64,7 @@ export default function CabinetPanel({ object, agent, title, onClose, onSpend }:
           <button type="button" onClick={onClose} aria-label="Close" className="rounded-md px-2 py-1 text-slate-400 hover:bg-white/10 hover:text-white">×</button>
         </div>
         <p className="mb-3 text-slate-400">
-          {easel ? "Everything the Art Director has made, and a place to make an image yourself." : `Each drawer is one of the ${title}'s tools. Use them yourself, or just ask the ${title}.`}
+          {demo ? (easel ? "Sample pictures. Give the Art Director a job and the new one lands here." : "Documents from finished jobs land here.") : easel ? "Everything the Art Director has made, and a place to make an image yourself." : `Each drawer is one of the ${title}'s tools. Use them yourself, or just ask the ${title}.`}
         </p>
         {error && <div className="mb-3 rounded-md bg-red-500/15 px-3 py-2 text-red-200">{error}</div>}
         <div className="mb-3 flex flex-wrap gap-1" role="tablist">

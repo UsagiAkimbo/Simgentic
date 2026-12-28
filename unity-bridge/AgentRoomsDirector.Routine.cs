@@ -39,7 +39,7 @@ public partial class AgentRoomsDirector
         }
     }
 
-    static int Minutes() { var now = DateTime.Now; return now.Hour * 60 + now.Minute; }
+    static int Minutes() { if (SimsHud.DemoEdition) return 14 * 60; var now = DateTime.Now; return now.Hour * 60 + now.Minute; }
     static bool Asleep(Occupant occ) { int m = Minutes(); return m >= occ.bedtime || m < occ.wakeup; }
 
     void Routine()

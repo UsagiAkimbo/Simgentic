@@ -1,14 +1,25 @@
 import { NextRequest, NextResponse } from "next/server";
 import { AUTH_COOKIE, sha256Hex } from "@/lib/auth";
+import { EDITION } from "@/lib/edition";
 
 // Paths that must NOT be gated.
 // /api/phone is Twilio calling in: it checks X-Twilio-Signature itself (app/api/phone).
-const PUBLIC_PREFIXES = ["/login", "/api/auth", "/api/phone"];
+// /demo is the public demo (lib/demo): scripted, with no way to reach the real /api.
+const PUBLIC_PREFIXES = ["/login", "/api/auth", "/api/phone", "/demo", "/demo-art", "/unity"];
 
 // Unity WebGL needs eval (framework boot) and wasm-unsafe-eval (WASM compile).
 // We scope the relaxed CSP to routes that host Unity; everything else gets a
 // stricter default. Add new prefixes here when Unity moves to other routes.
-const UNITY_PREFIXES = ["/unity-test"];
+const UNITY_PREFIXES = ["/unity-test", "/demo"];
+
+// Desktop-only and developer routes. On the website they answer 404: the old single-room agent
+// (/classic, /api/agent) calls Claude without the monthly budget check or the usage ledger, and
+// Agencies and the city belong to the desktop app.
+const NOT_ON_WEB = ["/classic", "/unity-test", "/api/agent", "/api/agency", "/api/city"];
+
+function hiddenOnWeb(pathname: string): boolean {
+  return EDITION === "web" && NOT_ON_WEB.some((p) => pathname === p || pathname.startsWith(p + "/"));
+}
 
 function isPublic(pathname: string): boolean {
   return PUBLIC_PREFIXES.some((p) => pathname === p || pathname.startsWith(p + "/"));
@@ -28,7 +39,7 @@ function unityCspHeader(): string {
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob:",
     "font-src 'self' data:",
-    "connect-src 'self' blob: data: https://api.anthropic.com",
+    "connect-src 'self' blob: data:",
     "worker-src 'self' blob:",
     "child-src 'self' blob:",
     "media-src 'self' blob: data:",
@@ -44,6 +55,7 @@ function applySecurityHeaders(res: NextResponse, pathname: string): NextResponse
 
 export async function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
+  if (hiddenOnWeb(pathname)) return new NextResponse("Not found", { status: 404 });
   if (isPublic(pathname)) {
     return applySecurityHeaders(NextResponse.next(), pathname);
   }
@@ -58,6 +70,11 @@ export async function middleware(req: NextRequest) {
   }
 
   if (authed) {
+    if (pathname === "/" && EDITION === "web") {
+      const office = req.nextUrl.clone();
+      office.pathname = "/hq";
+      return NextResponse.redirect(office);
+    }
     return applySecurityHeaders(NextResponse.next(), pathname);
   }
 
@@ -66,6 +83,10 @@ export async function middleware(req: NextRequest) {
   }
 
   const url = req.nextUrl.clone();
+  if (pathname === "/" && EDITION === "web") { // strangers start in the demo
+    url.pathname = "/demo";
+    return NextResponse.redirect(url);
+  }
   url.pathname = "/login";
   url.searchParams.set("from", pathname);
   return NextResponse.redirect(url);

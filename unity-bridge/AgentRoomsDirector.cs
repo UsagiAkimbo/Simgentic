@@ -113,8 +113,20 @@ public partial class AgentRoomsDirector : MonoBehaviour, StageRunner.IStationPro
         }
     }
 
+    // The kit's own toolbar: its gear opens the kit's pause menu ("Room Building Starter Kit", with
+    // Exit and Main Menu) and its floor button repeats our Build. The blueprint tools shown while
+    // building a room are separate panels and stay.
+    static void HideKitToolbar()
+    {
+        var ui = RoomBuildingStarterKit.UI.InGameUI.inst;
+        var bar = ui != null ? ui.transform.Find("ToolBarBackground") : null;
+        if (bar != null) bar.gameObject.SetActive(false);
+        else Debug.LogWarning("[Rooms] The kit's toolbar wasn't found, so it couldn't be hidden.");
+    }
+
     void Start()
     {
+        HideKitToolbar();
         int saved = assignments.Count;
         SimsHud.Instance?.Notify(
             "Your rooms",
@@ -602,6 +614,7 @@ public partial class AgentRoomsDirector : MonoBehaviour, StageRunner.IStationPro
             tmp.rectTransform.sizeDelta = new Vector2(8f, 2f);
             tmp.textWrappingMode = TextWrappingModes.NoWrap;
             occ.bubble = tmp;
+            TagBackdrop.Attach(tmp);
         }
         occ.bubble.text = text;
         occ.bubble.gameObject.SetActive(true);

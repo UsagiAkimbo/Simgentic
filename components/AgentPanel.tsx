@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useDemo } from "@/lib/demo/context";
+import { CALLS, DemoAgent, TALK } from "@/lib/demo/content";
 
 // The host side of a single-function agent (templates/agents.json), opened from the Sims HUD's pie
 // menu (agent.call / agent.talk / agent.messages / agent.contacts). Talks to /api/agents/<kind>.
@@ -31,6 +33,7 @@ const CATEGORY_TONE: Record<string, string> = {
 type Recognition = { start(): void; stop(): void; onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null; onend: (() => void) | null; lang: string; interimResults: boolean };
 
 export default function AgentPanel({ kind, mode: initialMode, onClose }: { kind: string; mode: AgentMode; onClose: () => void }) {
+  const demo = useDemo();
   const [mode, setMode] = useState<AgentMode>(initialMode);
   const [agent, setAgent] = useState<AgentInfo | null>(null);
   const [owner, setOwner] = useState("");
@@ -82,14 +85,19 @@ export default function AgentPanel({ kind, mode: initialMode, onClose }: { kind:
     }
   }
 
-  async function sendTalk() {
-    const text = input.trim();
+  async function sendTalk(line?: string) {
+    const text = (line ?? input).trim();
     if (!text || busy) return;
     setInput("");
     setHistory((h) => [...h, { role: "user", content: text }]);
     const j = await post({ op: "talk", text });
     if (j) setHistory((h) => [...h, { role: "assistant", content: j.reply, sources: j.sources }]);
     else setHistory((h) => h.slice(0, -1));
+  }
+
+  async function clearTalk() {
+    if (!window.confirm(`Clear your conversation with the ${agent?.title ?? "agent"}? They'll forget what was said. This can't be undone.`)) return;
+    if (await post({ op: "forget" })) setHistory([]);
   }
 
   async function startCall() {
@@ -101,8 +109,8 @@ export default function AgentPanel({ kind, mode: initialMode, onClose }: { kind:
     say(j.reply);
   }
 
-  async function sendCaller() {
-    const text = input.trim();
+  async function sendCaller(line?: string) {
+    const text = (line ?? input).trim();
     if (!text || busy || !callId || outcome) return;
     setInput("");
     setCallTurns((t) => [...t, { from: "caller", text }]);
@@ -129,6 +137,15 @@ export default function AgentPanel({ kind, mode: initialMode, onClose }: { kind:
     const j = await post({ op: "contacts", contacts: contacts.filter((c) => c.name.trim()) });
     if (j) { setContacts(j.contacts); setError(null); }
   }
+
+  // Demo: what you could say next, as buttons. On a call that's a caller to play, then their next line.
+  const lastCaller = callTurns.filter((t) => t.from === "caller").map((t) => t.text);
+  const script = lastCaller.length ? CALLS.find((c) => c.turns[0].caller === lastCaller[0]) : undefined;
+  const suggestions: { label: string; line: string }[] = !demo ? []
+    : mode === "talk" ? (TALK[kind as DemoAgent] ?? []).map((t) => ({ label: t.q, line: t.q }))
+    : mode !== "call" || !callId || outcome ? []
+    : !lastCaller.length ? CALLS.map((c) => ({ label: c.label, line: c.turns[0].caller }))
+    : script?.turns[lastCaller.length] ? [{ label: script.turns[lastCaller.length].caller, line: script.turns[lastCaller.length].caller }] : [];
 
   const isSecretary = kind === "secretary";
   const tabs: { id: AgentMode; label: string }[] = isSecretary
@@ -158,7 +175,10 @@ export default function AgentPanel({ kind, mode: initialMode, onClose }: { kind:
         <div className="min-h-[14rem] flex-1 overflow-y-auto px-4 py-3 text-sm">
           {mode === "talk" && (
             <div className="space-y-2">
-              {history.length === 0 && <p className="text-slate-400">Say hello. {agent?.title} remembers your conversations.</p>}
+              {history.length === 0 && <p className="text-slate-400">{demo ? "" : "Say hello. "}{demo ? "Ask one of the questions below." : `${agent?.title} remembers your conversations.`}</p>}
+              {history.length > 0 && (
+                <div className="text-right"><button type="button" disabled={busy} onClick={clearTalk} className="text-xs text-slate-400 hover:text-slate-200 hover:underline">Clear conversation</button></div>
+              )}
               {history.map((t, i) => (
                 <div key={i} className={t.role === "user" ? "ml-8" : "mr-8"}>
                   <p className={`whitespace-pre-wrap rounded-xl px-3 py-2 ${t.role === "user" ? "bg-sky-500/20" : "bg-slate-800"}`}>{t.content}</p>
@@ -250,7 +270,15 @@ export default function AgentPanel({ kind, mode: initialMode, onClose }: { kind:
           <div ref={bottom} />
         </div>
 
-        {(mode === "talk" || (mode === "call" && callId && !outcome)) && (
+        {demo && suggestions.length > 0 && (
+          <div className="flex flex-wrap gap-2 border-t border-white/10 p-3 text-sm">
+            {suggestions.map((x) => (
+              <button key={x.label} type="button" disabled={busy} onClick={() => (mode === "talk" ? sendTalk(x.line) : sendCaller(x.line))}
+                className="rounded-lg bg-slate-800 px-3 py-2 text-left hover:bg-slate-700 disabled:opacity-40">{x.label}</button>
+            ))}
+          </div>
+        )}
+        {((mode === "talk" && !demo) || (mode === "call" && callId && !outcome)) && (
           <form className="flex items-center gap-2 border-t border-white/10 p-3" onSubmit={(e) => { e.preventDefault(); if (mode === "talk") sendTalk(); else sendCaller(); }}>
             {mode === "call" && (
               <>

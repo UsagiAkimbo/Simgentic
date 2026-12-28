@@ -157,7 +157,7 @@ const UnityCanvas = forwardRef<UnityCanvasHandle, Props>(function UnityCanvas(
     };
 
     const passKeysThroughToFormFields = (e: KeyboardEvent) => {
-      if (isFormField(document.activeElement)) {
+      if (e.key !== "Escape" && isFormField(document.activeElement)) { // Escape closes panels (app/hq)
         e.stopImmediatePropagation();
       }
     };
@@ -202,7 +202,7 @@ const UnityCanvas = forwardRef<UnityCanvasHandle, Props>(function UnityCanvas(
       onUiEventRef.current?.(event);
     };
 
-    const loaderSrc = `${buildPath}/${buildName}.loader.js`;
+    const loaderSrc = `${buildPath}/${buildName}.loader.js${process.env.NEXT_PUBLIC_UNITY_VERSION ? `?v=${process.env.NEXT_PUBLIC_UNITY_VERSION}` : ""}`;
 
     const ensureLoaderScript = () =>
       new Promise<void>((resolve, reject) => {
@@ -236,7 +236,10 @@ const UnityCanvas = forwardRef<UnityCanvasHandle, Props>(function UnityCanvas(
           throw new Error("createUnityInstance is not defined after loader script loaded.");
         }
 
-        const suffix = COMPRESSION_SUFFIX[compression];
+        // The files keep their names from build to build, so the URL carries the build's hash
+        // (next.config.ts). Browsers can then keep the download instead of asking again each visit.
+        const v = process.env.NEXT_PUBLIC_UNITY_VERSION ? `?v=${process.env.NEXT_PUBLIC_UNITY_VERSION}` : "";
+        const suffix = COMPRESSION_SUFFIX[compression] + v;
         const config = {
           dataUrl: `${buildPath}/${buildName}.data${suffix}`,
           frameworkUrl: `${buildPath}/${buildName}.framework.js${suffix}`,
@@ -299,7 +302,7 @@ const UnityCanvas = forwardRef<UnityCanvasHandle, Props>(function UnityCanvas(
             🧑‍💻
           </div>
           <div className="mb-4 text-sm uppercase tracking-wide text-slate-400">
-            Booting sprite...
+            Opening Simgentic
           </div>
           <div className="h-2 w-56 overflow-hidden rounded-full bg-slate-800">
             <div

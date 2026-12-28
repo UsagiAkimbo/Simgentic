@@ -24,7 +24,9 @@ export default function LoginPage() {
       }
       // Go home (or wherever we were redirected from).
       const from = new URLSearchParams(window.location.search).get("from");
-      window.location.href = from && from.startsWith("/") ? from : "/";
+      // Same-site paths only: "//evil.example" and "/\\evil.example" would leave the site.
+      const target = new URL(from || "/", window.location.origin);
+      window.location.href = target.origin === window.location.origin ? target.pathname + target.search : "/";
     } catch (err) {
       setError(err instanceof Error ? err.message : "Network error.");
     } finally {
@@ -44,7 +46,7 @@ export default function LoginPage() {
           </div>
           <h1 className="mt-2 text-xl font-semibold">Simgentic</h1>
           <p className="mt-1 text-sm text-slate-400">
-            Enter the shared password to continue.
+            Enter the password to open the office.
           </p>
         </div>
 
@@ -73,6 +75,7 @@ export default function LoginPage() {
         >
           {submitting ? "Checking..." : "Enter"}
         </button>
+        <a href="/demo" className="block text-center text-sm text-sky-300 hover:underline">No password? Try the demo</a>
       </form>
     </main>
   );
